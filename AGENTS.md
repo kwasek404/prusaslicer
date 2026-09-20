@@ -185,7 +185,7 @@ When upgrading Klipper, new Kconfig options may appear. Re-run `make olddefconfi
 
 ## Moonraker API Usage
 
-Host: `http://klipper.i.kwasek.org:7125`. All requests go through `bypass curl` (Crush sandbox blocks raw curl).
+Host: `http://klipper.i.kwasek.org:7125`.
 
 ### Request behavior
 
@@ -202,22 +202,22 @@ Moonraker blocks the HTTP response until the G-code command finishes executing. 
 
 ```bash
 # Send G-code and wait for completion
-bypass curl -s -X POST http://klipper.i.kwasek.org:7125/printer/gcode/script \
+curl -s -X POST http://klipper.i.kwasek.org:7125/printer/gcode/script \
   -H 'Content-Type: application/json' -d '{"script": "G28"}'
 
 # Fire-and-forget (interactive commands that need user input)
-bypass curl -s -X POST http://klipper.i.kwasek.org:7125/printer/gcode/script \
+curl -s -X POST http://klipper.i.kwasek.org:7125/printer/gcode/script \
   -H 'Content-Type: application/json' -d '{"script": "AXIS_TWIST_COMPENSATION_CALIBRATE"}' \
   --max-time 3
 
 # Read position
-bypass curl -s "http://klipper.i.kwasek.org:7125/printer/objects/query?toolhead=position"
+curl -s "http://klipper.i.kwasek.org:7125/printer/objects/query?toolhead=position"
 
 # Read temperatures
-bypass curl -s "http://klipper.i.kwasek.org:7125/printer/objects/query?extruder=temperature,target&heater_bed=temperature,target"
+curl -s "http://klipper.i.kwasek.org:7125/printer/objects/query?extruder=temperature,target&heater_bed=temperature,target"
 
 # Read G-code console (last N messages)
-bypass curl -s "http://klipper.i.kwasek.org:7125/server/gcode_store?count=30"
+curl -s "http://klipper.i.kwasek.org:7125/server/gcode_store?count=30"
 ```
 
 ### Interactive commands (fire-and-forget with --max-time 3)
@@ -267,5 +267,5 @@ When generating calibration G-code with multi-object layouts (towers, cubes, col
 ## Commits
 
 - English commit messages, single-line, concise.
-- Feature branches + PRs against main.
+- Commit directly to main - small personal repo, no feature branches or PRs.
 - Group related profile changes (e.g., tuning a material across print + filament profiles) into single commits.
