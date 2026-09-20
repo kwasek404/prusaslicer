@@ -5,7 +5,7 @@ Based on [Ellis' Print Tuning Guide](https://ellis3dp.com/Print-Tuning-Guide/).
 
 **Printer**: Creality Ender-3, Klipper, Creality v4.2.7 board, CRTouch, dual-gear BMG extruder, bowden (~30cm), all-metal hotend, insulated enclosure, glass bed.
 
-**Filament**: ASA - nozzle 265C, bed 95C (first layer 120C), chamber 45-60C.
+**Filament**: ASA - nozzle 260C, bed 95C (first layer 120C), chamber 45-60C.
 
 ---
 
@@ -42,6 +42,8 @@ Based on [Ellis' Print Tuning Guide](https://ellis3dp.com/Print-Tuning-Guide/).
 | bridge_speed (ASA) | **20 mm/s** | print profile (0.4mm nozzle) |
 | bridge_flow_ratio (ASA) | **0.7** | print profile (0.4mm nozzle) |
 | fan_speed (ASA) | **15%** constant (unchanged, confirmed optimal) | filament profile |
+| nozzle_temperature (ASA) | **260C** (lowered from 265C on 2026-09-20: verify_heater trip - zero heater margin at 265C with modified part-cooling duct) | filament profile |
+| verify_heater extruder max_error | **300** (Klipper default 120) | printer.cfg [verify_heater extruder] |
 
 ---
 
