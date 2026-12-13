@@ -406,7 +406,7 @@ ASA is sensitive to cooling - too much causes layer delamination, too little cau
 
 **Current settings**: 15% constant fan, dynamic fan speeds disabled, overhang fan 100/75/50/25%.
 
-**Method**: Python-generated G-code with 4 hollow square towers at different print speeds (20/40/60/80 mm/s). Fan decreases with height in 5mm bands: 100% -> 80% -> 60% -> 40% -> 20% -> 10% -> 0%. Generator: `docs/gen_speed_fan_test.py`. Result: 28 combinations in one print.
+**Method**: Python-generated G-code with 4 hollow square towers at different print speeds (20/40/60/80 mm/s). Fan decreases with height in 5mm bands: 100% -> 80% -> 60% -> 40% -> 20% -> 10% -> 0%. Generator: `docs/gen_speed_fan_test.py`. Result: 28 combinations in one print. The generator is now material-aware and reads the fan bands from `docs/calib_profiles.py`. The PETG matrix runs the same generator with the same descending sweep (100% -> 0%), so both materials drop the fan with height, and `docs/calibration-guide-petg.md` documents the shared order. Always read the fan sweep direction stated in the emitted G-code header.
 
 **Evaluation**:
 

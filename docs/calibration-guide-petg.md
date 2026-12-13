@@ -4,9 +4,9 @@ PETG revival tracker for this printer. Based on [Ellis' Print Tuning Guide](http
 
 **Printer**: Creality Ender-3, Klipper, Creality v4.2.7 board, CRTouch, dual-gear BMG extruder, bowden (~30cm), all-metal hotend, insulated enclosure, glass bed.
 
-**Filament**: Fiberlogy PETG - nozzle 250C, bed 60C (first layer 70C), enclosure closed.
+**Filament**: Fiberlogy PETG - nozzle 250C, bed 70C (first layer 85C), enclosure closed.
 
-**Status**: Phase 2 (pressure advance) is complete, with a provisional value of 0.44 adopted from the 2026-12-12 tower and still awaiting validation on a real part. Phase 3 (retraction) is complete: 4.2 mm at 40/40 mm/s, measured 2026-12-13 from the retraction matrix. The remaining phases (temperature, extrusion multiplier, speed and fan, bridge) are pending, and their profile values are carried over from earlier profiles and provisional until the phase that measures them is complete.
+**Status**: Phases 2 (pressure advance), 3 (retraction) and 4 (extrusion multiplier) are complete. Pressure advance is 0.44, adopted from the 2026-12-12 tower and still awaiting validation on a real part. Retraction is 4.2 mm at 40/40 mm/s, measured 2026-12-13 from the retraction matrix. Extrusion multiplier is 1.03, measured 2026-12-13 from the EM test. Phase 5 (speed and fan) is partly read: fan is 40 percent, taken from the 80 mm/s tower on 2026-12-13, and still awaits confirmation on a real part because the matrix was interrupted before the lowest fan bands were printed. Temperature and bridge are pending, and their profile values are carried over from earlier profiles and provisional until the phase that measures them is complete.
 
 ---
 
@@ -39,22 +39,26 @@ Every value marked PROVISIONAL in the configuration tables is a starting point, 
 |---|---|---|
 | temperature | 250 | C |
 | first_layer_temperature | 250 | C, same as rest |
-| bed_temperature | 60 | C |
-| first_layer_bed_temperature | 70 | C |
-| min_fan_speed | 30 | percent - this is the value that reaches the G-code |
-| max_fan_speed | 30 | percent, matches min |
+| bed_temperature | 70 | C |
+| first_layer_bed_temperature | 85 | C |
+| min_fan_speed | 40 | percent - this is the value that reaches the G-code, measured 2026-12-13 from the speed/fan matrix on the 80 mm/s tower |
+| max_fan_speed | 40 | percent, matches min |
 | enable_dynamic_fan_speeds | 0 | disabled |
-| bridge_fan_speed | 30 | percent |
-| overhang_fan_speed_0 | 30 | percent, inactive while dynamic fan is off |
-| overhang_fan_speed_1 | 30 | percent, inactive while dynamic fan is off |
-| overhang_fan_speed_2 | 30 | percent, inactive while dynamic fan is off |
-| overhang_fan_speed_3 | 30 | percent, inactive while dynamic fan is off |
+| bridge_fan_speed | 40 | percent, carried with the rest, the bridge phase is still pending |
+| overhang_fan_speed_0 | 40 | percent, inactive while dynamic fan is off |
+| overhang_fan_speed_1 | 40 | percent, inactive while dynamic fan is off |
+| overhang_fan_speed_2 | 40 | percent, inactive while dynamic fan is off |
+| overhang_fan_speed_3 | 40 | percent, inactive while dynamic fan is off |
 | filament_max_volumetric_speed | 8 | mm3/s |
 | cooling | 0 | PrusaSlicer auto-cooling off, fan comes from min_fan_speed |
 | disable_fan_first_layers | 1 | no fan on layer 1 |
 | start_filament_gcode | `SET_PRESSURE_ADVANCE ADVANCE=0.44` | measured 2026-12-12 from the PA tower, best band centred at Z=22 mm, still awaits validation on a real part with small features |
 | start_filament_gcode | `SET_RETRACTION RETRACT_LENGTH=4.2 RETRACT_SPEED=40 UNRETRACT_SPEED=40` | measured 2026-12-13 from the retraction matrix, 4.2 mm at 40/40 mm/s |
-| start_filament_gcode | `M221 S100` | extrusion multiplier 1.00, placeholder |
+| start_filament_gcode | `M221 S103` | extrusion multiplier 1.03, measured 2026-12-13 from the EM test |
+
+Bed targets were raised on 2026-12-13, from 70/60 to 85 first layer and 70 steady, after a print detached at Z 15 mm. The 15 C step between the first layer and the rest is kept on purpose, a larger drop at layer 2 would contract the part harder.
+
+Fan was raised from 30 to 40 percent on 2026-12-13, from the speed/fan matrix on the 80 mm/s tower. The matrix was interrupted by the part detaching before the lowest fan bands were printed, so the value covers what was reached and still awaits confirmation on a real part at production settings.
 
 ### Print Profile
 
@@ -169,11 +173,25 @@ All six towers converge on 3.96-4.52 mm, so on this bowden setup the clean lengt
 python3 docs/gen_em_test.py --material petg
 ```
 
-**Geometry**: five 30x30x3mm cubes in one row, EM 0.90 / 0.93 / 0.96 / 0.99 / 1.02. Tick marks on the front face identify the cube: one tick for 0.90, five ticks for 1.02. `M221 S<pct>` switches flow per cube within each layer.
+**Geometry**: five 30x30x3mm cubes in one row, EM 0.94 / 0.97 / 1.00 / 1.03 / 1.06, centered on 1.00, which was the profile value when the test ran. Tick marks on the front face identify the cube: one tick for 0.94, five ticks for 1.06. `M221 S<pct>` switches flow per cube within each layer.
 
 **Reading**: top surface quality and dimensional accuracy. Too low leaves gaps between top lines and a rough skin, too high piles material up and bulges the top. Measure wall thickness with calipers and compare against the sliced width. Then set `M221 S<pct>` in `start_filament_gcode` to the chosen value and keep PrusaSlicer's `extrusion_multiplier = 1` (Klipper-first principle).
 
-**Result**: pending.
+**Result**: measured 2026-12-13. Five cubes at `M221 S94` / `S97` / `S100` / `S103` / `S106`, that is EM 0.94 / 0.97 / 1.00 / 1.03 / 1.06, printed at 0.3 mm layers, 250 C, 30 percent fan. The sweep is centered on 1.00.
+
+| Cube | `M221` | Reading |
+|---|---|---|
+| 1 | S94 | not reported by the operator |
+| 2 | S97 | not reported by the operator |
+| 3 | S100 | gaps in the fusing |
+| 4 | S103 | ideal, well fused, no over-extrusion |
+| 5 | S106 | slight over-extrusion |
+
+S103 is the lowest multiplier that produces a well-fused surface without over-extrusion, so it is the adopted value. S100 still shows gaps in the fusing, and S106 has already gone past the point where material starts to pile up, which puts the usable window in a narrow band around 1.03.
+
+That the nominal 1.00 under-extrudes by 3 percent is consistent with a slightly undersized filament diameter. The profile carries `filament_diameter = 1.75`, and a spool that averages a little below that nominal figure shows exactly this symptom: flow has to be raised to reach the same bead width. Before blaming the profile further, measure the filament in several places with calipers.
+
+**Caveat**: the test ran at 0.3 mm layers, which at the test geometry is about 5.4 mm3/s, while production runs 0.2 mm layers, about 3.6 mm3/s. Lower volumetric flow needs marginally less push per unit length, so the value must be confirmed on a real part at production settings before it is treated as settled.
 
 ### Phase 5: Speed and Fan
 
@@ -181,11 +199,21 @@ python3 docs/gen_em_test.py --material petg
 python3 docs/gen_speed_fan_test.py --material petg
 ```
 
-**Geometry**: four towers at 20 / 40 / 60 / 80 mm/s. Each tower has four faces overhanging at 0 / 20 / 35 / 50 degrees from vertical, so all four angles are present on every tower. Each tower also carries a pair of bridge pillars behind it. Fan is swept in 5mm bands from 100 percent at the bottom down to 0 percent at the top.
+> **Both materials sweep the fan DESCENDING, 100 percent at the bottom and 0 at the top.** PETG previously ran an ascending sweep out of concern that 100 percent fan at 250 C would exceed the heater. That concern was wrong. The fault behind the 2026-12-12 `verify_heater` shutdown was a folded silicone sock, and after reseating it the hotend was verified to hold 250 C with the part fan at 100 percent and no extrusion. The PETG order is therefore restored to the ASA design. The fan bands live in `docs/calib_profiles.py` under the `petg` entry, and the emitted G-code header states the actual order and direction - always read it before interpreting the part.
 
-**Reading**: cleanest overhangs and bridges without cracking or delamination. PETG delaminates when over-cooled, so check layer bonding at each fan band by bending the part. Find the winning speed and height first, then read the fan band at that height - the band boundary gives the fan percentage to carry into the profile.
+**Geometry**: four towers at 20 / 40 / 60 / 80 mm/s. Each tower has four faces overhanging at 0 / 20 / 35 / 50 degrees from vertical, so all four angles are present on every tower. Each tower also carries a pair of bridge pillars behind it. Fan is swept in 5mm bands from 100 percent at the bottom DOWN to 0 percent at the top: 100 / 80 / 60 / 40 / 20 / 10 / 0.
 
-**Result**: pending.
+**Reading**: the fan starts at 100 percent and drops one band every 5 mm, so the bottom bands test adhesion under maximum cooling while the top bands carry the aggressive overhang faces with the least cooling. PETG delaminates when over-cooled, so watch the 100 and 80 percent bands for lifting or layer separation, and check layer bonding at each band by bending the part. Full fan at the bottom is an accepted adhesion risk, and if the part detaches there, record the height but do not read it as a verdict on the fan. These towers grow outward and make a poor adhesion test, see Known Limitations. Find the winning speed and height first, then read the fan band at that height - the band boundary gives the fan percentage to carry into the profile.
+
+**Heater duty**: no shutdown is expected. The 2026-12-12 `verify_heater` trip that motivated the ascending design came from a folded silicone sock, not from heater capacity, and the hotend held 250 C at 100 percent fan with no extrusion once the sock was reseated. High volumetric flow combined with high fan can still saturate the heater, so watch the duty in the first minutes rather than assuming a trip. If it does trip, record the height, that is a real ceiling.
+
+**Result**: measured 2026-12-13. The matrix is four towers at 20 / 40 / 60 / 80 mm/s, each with four overhang faces at 0 / 20 / 35 / 50 degrees from vertical and a pair of bridge pillars behind it, and the fan drops one band every 5 mm: 100 / 80 / 60 / 40 / 20 / 10 / 0 percent.
+
+The operator read the 40 percent band as perfect overhang quality on tower 4, the 80 mm/s tower, which is the hardest case in the matrix: the 50 degree face comes out clean at the fastest speed under moderate cooling. The 100, 80 and 60 percent bands were printed before it but are not part of the reported reading, so they are not recorded here. The print was interrupted by the part detaching from the bed, so the reading covers the bands reached, up to and including the 40 percent band, and the 20 / 10 / 0 percent bands at the top were never printed.
+
+**Adopted: 40 percent fan**, applied to `min_fan_speed`, `max_fan_speed`, `bridge_fan_speed` and the four `overhang_fan_speed` keys in the filament profile, and to `fan_pct` in `docs/calib_profiles.py`.
+
+**Caveat**: the value was read on this test part only. It carries a 20x20 mm base with overhangs growing outward to 35 mm of height, so it is not a production part and the value must be confirmed on a real part at production settings before it is treated as settled. The detachment during the run is not evidence about the fan setting, see Known Limitations.
 
 ### Phase 6: Bridge Matrix
 
@@ -204,6 +232,7 @@ python3 docs/gen_bridge_matrix_test.py --material petg
 - **Layer height is material-aware in three generators.** `gen_pa_tower.py`, `gen_temp_tower.py` and `gen_retraction_test.py` consume the material's `test_layer` (0.2mm for PETG). `gen_em_test.py` and `gen_speed_fan_test.py` still print at 0.3mm layers, so their results are conservative relative to the 0.2mm production profile. A value that looks good at 0.3mm should be assumed good at 0.2mm, not re-derived.
 - **Two more generators are material-parameterized but not speed-aware.** `gen_skew_test.py` and `gen_scv_accel_test.py` take the material set for temperature, fan, PA, EM and retraction, but print at a fixed 60 mm/s and 0.3mm layers. Their speed and layer are not tied to `test_speed` or `test_layer`.
 - **No slicer metadata in generated G-code.** The files carry no PrusaSlicer metadata block, so Moonraker and Fluidd may display stale job metadata (filename, estimated time, filament use) from the previous print. The G-code itself is authoritative - read the comments at the top of the file, not the UI.
+- **The speed/fan matrix towers grow outward, so the test part is top-heavy.** The towers start from a 20x20 mm base and widen with every layer as the 20, 35 and 50 degree faces overhang outward, up to 35 mm of height. That geometry is unsuitable for judging bed adhesion: the footprint stays small while the mass and the leverage above it grow, so a detachment during this test says nothing about adhesion on a production part. Read the matrix for overhang quality and layer bonding only, and never carry a bed-adhesion conclusion out of it.
 
 ## Deliberately Out of Scope
 
@@ -219,3 +248,6 @@ One row per completed print. Do not prefill - a row exists only after the test h
 |---|---|---|---|---|
 | 2026-12-12 | Pressure advance tower | 250 C | best corner band centred at Z=22 mm, PA=0.44 | adopted provisionally, awaiting real-part validation |
 | 2026-12-13 | Retraction matrix | 250 C | clean gap from 37-44 mm depending on speed, 3.96-4.52 mm | adopted 4.2 mm at 40/40 |
+| 2026-12-13 | Extrusion multiplier | 250 C | S100 gaps, S103 ideal, S106 slight over-extrusion | adopted S103 |
+| 2026-12-13 | Speed and fan | 250 C | part detached after 49 layers at Z 15 mm | raised bed to 85/70 |
+| 2026-12-13 | Speed and fan, second attempt | 250 C | 40 percent fan gives clean 50 degree overhangs on the 80 mm/s tower, the hardest case. Print interrupted by the part detaching before the 20 / 10 / 0 percent bands were read | adopted 40 percent fan, pending confirmation on a real part |
