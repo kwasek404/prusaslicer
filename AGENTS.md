@@ -44,7 +44,7 @@ CRTouch offset: x_offset=-42.15, y_offset=-6.99. Probe is 42mm left and 7mm forw
 - **Bent X gantry**: causes first layer problems (small parts detaching on one side). Compensated in firmware via `[axis_twist_compensation]`. Would require full rebuild to fix mechanically.
 - **Dual Z not synchronized**: no mechanical or electronic sync, manual adjustment only. Must be checked periodically.
 - **max_accel=1000**: conservative value, likely can be raised after input shaper verification.
-- **Bed mesh 50x50=2500 points**: extreme density, but adaptive mesh macro scales it down per print area.
+- **Bed mesh 10x10=100 points**: the adaptive mesh macro scales it down further per print area (`variable_min_probe_count` 4).
 
 ## Structure
 
@@ -54,6 +54,7 @@ filament/    PrusaSlicer filament profiles (temps, cooling, pressure advance)
 printer/     PrusaSlicer printer profiles (bed size, G-code flavor, start/end G-code)
 klipper/     Klipper firmware config (printer.cfg for Creality v4.2.7 board)
 ansible/     Deployment automation (Klipper config deploy via Ansible)
+docs/        Calibration guides plus G-code generator scripts (material-parameterized)
 ```
 
 ## Profile Naming Convention
@@ -68,7 +69,7 @@ The `- Kopiuj` suffix in print profiles means "copy" (Polish) - these are derive
 
 All profiles are PrusaSlicer INI files. Each has an `inherits` key referencing a built-in PrusaSlicer profile (e.g., `inherits = 0.20 mm NORMAL (0.4 mm nozzle) @CREALITY`). Only **overridden** settings appear in the file - everything else comes from the parent. This means:
 
-- Files are intentionally sparse. Missing settings are not bugs.
+- Filament profiles are sparse overrides. Print profiles are full exports (about 195 keys), so in a print profile a missing key means a PrusaSlicer default, not an inherited value.
 - Changing a value means the override takes effect; removing a line reverts to the inherited default.
 - The `compatible_printers_condition` and `compatible_prints_condition` fields use PrusaSlicer expression syntax (e.g., `nozzle_diameter[0]==0.4`) to bind profiles to specific hardware configurations.
 
@@ -78,7 +79,7 @@ The printer supports two nozzle sizes (0.2mm and 0.4mm), each with its own print
 
 | Aspect | 0.2mm nozzle | 0.4mm nozzle |
 |---|---|---|
-| Bed shape | 3x3 to 238x238 | 3x3 to 228x228 |
+| Bed shape | 4x7 to 222x226 | identical |
 | Extrusion width | Explicit 0.2mm everywhere | Automatic (0 = auto) |
 | Perimeter generator | Classic | Arachne |
 | Start G-code macro | `START_PRINT_STAGE_TWO_02` | `START_PRINT_STAGE_TWO_04` |
@@ -94,9 +95,9 @@ PrusaSlicer is configured with `gcode_flavor = klipper` and `use_firmware_retrac
 
 The printer profiles define a two-stage start sequence:
 
-1. `START_PRINT_STAGE_ONE` - heats bed, homes, runs adaptive bed mesh, heats nozzle
+1. `START_PRINT_STAGE_ONE` - heats the bed and dwells 30 s, preheats the nozzle to 160 C
 2. `G4 P60000` - 60-second dwell (thermal soak)
-3. `START_PRINT_STAGE_TWO_0x` - purge line (nozzle-specific: `_02` or `_04`)
+3. `START_PRINT_STAGE_TWO_0x` - homes, runs the adaptive bed mesh, sets the final nozzle temperature, then draws the purge line (nozzle-specific: `_02` or `_04`)
 4. Print runs
 5. `END_PRINT` - cooldown, park head, disable steppers
 
@@ -112,9 +113,9 @@ SET_RETRACTION RETRACT_LENGTH=<len> [RETRACT_SPEED=<s>] [UNRETRACT_SPEED=<s>]
 M221 S<percent>  ; extrusion multiplier (e.g., S96 = 0.96)
 ```
 
-- **ABS/ASA**: pressure_advance=0.68, retract=3.5mm (speeds inherited from printer.cfg default of 40mm/s), extrusion_multiplier=0.96 (M221 S96)
-- **PETG**: pressure_advance=0.72, retract=3.8mm @ 100mm/s both directions
-- **PLA**: No overrides (oldest profile, uses printer.cfg defaults: PA=0.1, retract=3.5mm @ 40mm/s)
+- **ABS/ASA**: pressure_advance=0.68, retract=2.28mm @ 40/40 mm/s, extrusion_multiplier=0.96 (M221 S96), fan 15%, nozzle 260 C, bed 95/120 C
+- **PETG**: pressure_advance=0.44 (measured 2026-12-12), retract=4.2mm @ 40/40 mm/s (measured 2026-12-13), M221 S100, fan 30%, nozzle 250 C, bed 60/70 C
+- **PLA**: No overrides (oldest profile, uses printer.cfg defaults: PA=0.5, retract=3.5mm @ 40/40 mm/s)
 
 When adding new filament profiles, always include `SET_PRESSURE_ADVANCE`, `SET_RETRACTION`, and `M221` in `start_filament_gcode` with calibrated values.
 
@@ -130,10 +131,13 @@ When a parameter exists both in PrusaSlicer and in Klipper, prefer the Klipper r
 ## Gotchas
 
 - **PrusaSlicer version drift**: profiles span versions 2.5.0-alpha2 through 2.9.4. Newer versions add keys (e.g., scarf seam, travel ramping) that older versions ignore. Opening old profiles in new PrusaSlicer may trigger implicit upgrades - commit only intentional changes.
-- **Bed shape mismatch**: the 0.2mm and 0.4mm printer profiles define different printable areas (238x238 vs 228x228). This is intentional but easy to overlook.
+- **Bed shape**: both printer profiles declare the same `bed_shape = 4x7,222x7,222x226,4x226`. Changing it in one variant means changing it in both.
 - **`cooling = 0` everywhere**: all filament profiles disable PrusaSlicer's automatic cooling logic. Fan speeds are set explicitly via `min_fan_speed`/`max_fan_speed`. This is deliberate - do not "fix" it.
 - **Filename spaces**: all INI filenames contain spaces and parentheses. Use proper quoting in shell commands.
 - **No validation tooling**: there are no linters, tests, or CI. Manual review and test prints are the verification method.
+- **Silicone sock must seal against the nozzle**: if the sock folds or slips, the part-cooling air escapes through the gap straight onto the heater block instead of the print. The symptom is unmistakable - the heater duty pins at 1.000 the moment `M106` executes, the nozzle temperature falls at about 3 C per minute, and `verify_heater` shuts the printer down. Check the sock seating after every nozzle change and whenever a print dies with `Heater extruder not heating at expected rate`.
+- **`verify_heater extruder max_error` is 300**, 2.5x Klipper's default of 120. It is a cumulative budget in degree-Celsius times seconds, not a temperature, and it was raised during a 2026-09 incident without fixing the cause. It silences slow faults - do not raise it further, and revert it to 120 once the hotend is known to be healthy.
+- **Hotend thermal budget is tight**: an all-metal hotend with a large heatsink loses roughly 30 W at 260 C, so holding temperature needs about 0.81 heater duty in a warm enclosure and about 0.84 at 250 C in a cold one. Only a few watts of headroom remain. For ASA, pre-warming the enclosure buys back a few watts of margin. For PETG never do that - enclosure heat softens the filament in the extruder drive, which then slips and grinds, so PETG runs with the enclosure at ambient and accepts the thinner thermal margin. Do not assume a 100 percent part fan is safe just because it was at a lower nozzle temperature.
 
 ## Deployment
 
@@ -251,8 +255,8 @@ When modifying PrusaSlicer profiles (`print/`, `filament/`, `printer/`):
 
 When performing calibration tasks:
 
-- Keep `docs/calibration-guide-asa.md` up to date with every completed calibration step - fill in results, update current config values table, and mark completed phases. This is the single source of truth for calibration state.
-- Save all test G-code generator scripts to `docs/` for reproducibility.
+- Keep `docs/calibration-guide-asa.md` and `docs/calibration-guide-petg.md` up to date with every completed calibration step - fill in results, update the current config values table, and mark completed phases. These are the single source of truth for calibration state, one per material.
+- Save all test G-code generator scripts to `docs/` for reproducibility. They are material-parameterized: run them with `--material asa` or `--material petg`.
 
 ### Test G-code Generation Rules
 

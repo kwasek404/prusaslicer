@@ -510,6 +510,74 @@ Generator: `docs/gen_bridge_matrix_test.py`
 > **Result**: flow=0.7, speed=20 mm/s was the only nearly perfect cell. Higher speeds and higher flow both degraded quality (more sag, less cohesive strands).
 > Applied to print profile: `bridge_flow_ratio = 0.7`, `bridge_speed = 20`.
 
+### 4.4 Input Shaper and Ringing Measurement (NOT STARTED)
+
+> **Status**: **NOT STARTED**. No step below has been executed and no value below is a measured result.
+
+**Why it is deferred**: motion calibration is filament-agnostic, so it was deliberately sequenced after the PETG revival instead of blocking it. The mechanical gate in step 1 must pass first, because tightening a belt changes the resonance frequency and invalidates any measurement taken before it.
+
+**Why it matters**: `[input_shaper]` is disabled (`klipper/printer.cfg:155-158`), and `max_accel` was reverted from 3000 to 1000 on 2026-04-17 (commit `fe2c352`) because of ringing. The printer therefore has zero resonance compensation today.
+
+**Method**: print-based resonance measurement from the [Klipper Resonance Compensation documentation](https://www.klipper3d.org/Resonance_Compensation.html). No accelerometer is required. `TEST_RESONANCES` and `SHAPER_CALIBRATE` need a real accelerometer chip (ADXL345 or similar), so both are unavailable on this printer.
+
+**Test model**: `ringing_tower.stl` from the Klipper source tree. Confirmed present on the printer host at `/home/kwasek/klipper/docs/prints/ringing_tower.stl` (895219 bytes, dated 2024-03-17). Nothing was copied or downloaded.
+
+1. **Pass the mechanical gate.** Record the measured numbers for:
+   - Belt tension on X and Y.
+   - Pulley set screws.
+   - Carriage and bed roller play.
+   - Z leadscrew sync.
+
+   Phase 0 of this guide has never had recorded results. Belt tension also sets the resonance frequency directly, so a measurement taken before tightening is worthless.
+
+2. **Slice the test model.** Settings:
+   - Layer height: **0.2** or **0.25mm**.
+   - Perimeters: **1-2**, or vase mode with a **1-2mm** base.
+   - External perimeter speed: **80-100 mm/s** (this is V in the formula below).
+   - Minimum layer time: **at most 3 seconds**.
+   - Dynamic acceleration control: **disabled** in the slicer.
+
+   The repo's print profiles already set `machine_limits_usage = time_estimate_only`, so no motion limits are emitted into the G-code.
+
+3. **Prepare the runtime.** In the console before starting the print:
+   ```
+   SET_VELOCITY_LIMIT MINIMUM_CRUISE_RATIO=0
+   SET_PRESSURE_ADVANCE ADVANCE=0
+   ```
+   Leave `square_corner_velocity` at **5.0**. The documentation advises never raising it.
+
+4. **Start the acceleration ramp.**
+   ```
+   TUNING_TOWER COMMAND=SET_VELOCITY_LIMIT PARAMETER=ACCEL START=1500 STEP_DELTA=500 STEP_HEIGHT=5
+   ```
+
+5. **Measure the ringing frequency.** Use the marks on the back of the model - **X** marks for the X axis, **Y** marks for the Y axis.
+   - Measure the distance **D** in mm across several oscillations near the notches. Skip the first one or two.
+   - Count the oscillations **N**.
+   - Compute `f = V * N / D`, where **V** is the external perimeter velocity in mm/s.
+
+6. **Check validity.** The ringing pattern must follow the curved notches of the model. If it does not, it is not ringing - it is a mechanical or extruder problem, and that must be fixed before enabling any shaper.
+
+7. **Select the shaper type.**
+   - **MZV** is the safe default.
+   - **EI** may suit a bed slinger better, because the bed mass changes as the part fills.
+   - Smoothing, least to most: **ZV**, **MZV** and **ZVD** about equal **EI**, then **2HUMP_EI**, then **3HUMP_EI**.
+   - Below about **25 Hz** even MZV may over-smooth. In that case **ZV** is the fallback.
+
+8. **Select `max_accel`.** Take the minimum of two values read from the same test print:
+   - The acceleration where ringing is still acceptable.
+   - The acceleration where the **0.15mm** gap in the model's wall starts to widen (smoothing).
+
+   The documentation states explicitly that the acceleration number produced by the calibration script is a theoretical ceiling, not a recommendation.
+
+9. **Fallback for unstable oscillation spacing.** Multiple resonances on one axis make the spacing irregular. Then print the model three times with:
+   ```
+   SET_INPUT_SHAPER SHAPER_TYPE=2HUMP_EI SHAPER_FREQ_X=60 SHAPER_FREQ_Y=60
+   ```
+   then at **50 Hz** and then at **40 Hz**, each with the same `TUNING_TOWER` ramp. Pick the highest frequency that still improves the surface, then map it to EI at **50 Hz**, **40 Hz** or **33 Hz** respectively.
+
+10. **Expect 5-10 percent accuracy.** The print-based method is documented as accurate to roughly 5-10 percent and sufficient for most purposes. An accelerometer would be more precise, but it is optional.
+
 ---
 
 ## Results Summary
