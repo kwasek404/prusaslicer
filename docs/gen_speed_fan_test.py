@@ -12,7 +12,9 @@ Additionally, each tower has a pair of bridge test columns placed behind it
 (higher Y). Two 5x5mm pillars 15mm apart, with open bridges every ~5mm.
 Bridges are fully visible from the side/below.
 
-Fan decreases with height in 5mm bands: 100% -> 80% -> 60% -> 40% -> 20% -> 10% -> 0%.
+Fan follows the material's fan_bands in docs/calib_profiles.py, applied in 5mm
+bands. Both materials sweep the fan DOWN with height (100% at the bottom to 0%
+at the top). The emitted header states the actual order and direction.
 Height: 35mm, layer: 0.3mm, 2 perimeters, inner-first.
 
 Result: 4 speeds x 7 fan levels x (4 overhang angles + bridges).
@@ -63,15 +65,18 @@ pillar_size = 5.0
 pillar_gap = 15.0
 pillar_y_offset = 35.0  # distance from tower center to first pillar center
 
-fan_bands = [
-    (0.0, 100),
-    (5.0, 80),
-    (10.0, 60),
-    (15.0, 40),
-    (20.0, 20),
-    (25.0, 10),
-    (30.0, 0),
-]
+# Fan bands come from the material set and are applied in band_z order (both
+# materials list them bottom to top). Both currently descend: see the
+# rationale in docs/calib_profiles.py and the material's calibration guide.
+fan_bands = mat["fan_bands"]
+fan_order = " / ".join(f"{pct}%" for _z, pct in fan_bands)
+fan_direction = "ascending" if fan_bands[-1][1] > fan_bands[0][1] else "descending"
+if fan_direction == "ascending":
+    fan_rationale = (f"deliberate, 100 percent fan at {nozzle_temp} C exceeds the"
+                     " hotend thermal budget, the shutdown at the top is the measurement")
+else:
+    fan_rationale = "the hardest overhang meets the least cooling"
+fan_doc = f"docs/calibration-guide-{args.material}.md"
 
 filament_area = math.pi * (filament_d / 2) ** 2
 e_per_mm = (layer_height * line_width) / filament_area
@@ -152,7 +157,8 @@ G.append(f"; Face angles (deg from vertical): +X={angle_right}  +Y={angle_top}"
          f"  -X={angle_left}  -Y={angle_bottom}")
 G.append(f"; Bridge pillars: {pillar_size}x{pillar_size}mm, {pillar_gap}mm gap,"
          f" bridges every {bridge_every} layers (~5mm)")
-G.append("; Fan bottom->top: 100 / 80 / 60 / 40 / 20 / 10 / 0 %")
+G.append(f"; Fan bottom->top: {fan_order}")
+G.append(f"; Fan sweep direction: {fan_direction} ({fan_rationale} - see {fan_doc})")
 G.append(f"; Base {base_size}x{base_size}mm  height {total_height}mm  {n_layers} layers")
 G.append(f"; Layer {layer_height}mm  width {line_width}mm  {n_perimeters} perimeters inner-first")
 G.append(f"; Travel lane Y={travel_y}")

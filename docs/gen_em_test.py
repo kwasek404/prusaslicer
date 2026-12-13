@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Generate extrusion multiplier test G-code.
 
-5 cubes 30x30x3mm with EM values: 0.90, 0.93, 0.96, 0.99, 1.02.
+One 30x30x3mm cube per value in the material's em_values sweep, laid out left
+to right in ascending order.
 2 perimeters, solid monotonic line infill, 10 layers at 0.3mm.
-Tick marks on front face for identification (1-5 ticks).
+Tick marks on front face for identification (1 tick on the first cube, one more
+per cube to the right).
 M221 switched per-cube within each layer.
 
 Speeds: perim 30, solid_infill 20, top_solid 15, first_layer 15, travel 200 mm/s.
@@ -39,7 +41,7 @@ speed_top = 15
 speed_first = 15
 speed_travel = 200
 
-em_values = [0.90, 0.93, 0.96, 0.99, 1.02]
+em_values = mat["em_values"]
 n_cubes = len(em_values)
 
 cube_spacing = (222 - 4 - cube_size) / (n_cubes - 1)
@@ -64,7 +66,7 @@ lines.append(f"; Extrusion Multiplier Test - {mat['label']}")
 lines.append(f"; {n_cubes} cubes, EM values: {', '.join(f'{v:.2f}' for v in em_values)}")
 lines.append(f"; {cube_size}x{cube_size}x{n_layers * layer_height:.1f}mm, {n_perimeters} perimeters, solid infill")
 lines.append(f"; Layer height: {layer_height}mm, Line width: {line_width}mm")
-lines.append(f"; Tick marks on front face: 1 tick = EM {em_values[0]:.2f}, 5 ticks = EM {em_values[-1]:.2f}")
+lines.append(f"; Tick marks on front face: 1 tick = EM {em_values[0]:.2f}, {n_cubes} ticks = EM {em_values[-1]:.2f}")
 lines.append(f"; PA={pressure_advance}, Fan={fan_pct}%, Firmware retraction")
 lines.append("")
 
