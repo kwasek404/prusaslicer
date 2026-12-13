@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate SCV/acceleration hybrid test G-code for ASA calibration.
+"""Generate SCV/acceleration hybrid test G-code.
 
 5 hollow cube towers, each at a different square_corner_velocity (1/3/5/7/9 mm/s).
 Acceleration increases with Z height in 6 bands (500/1000/1500/2000/2500/3000 mm/s^2).
@@ -9,20 +9,29 @@ Evaluate: ringing/ghosting on corners (SCV effect) and flat walls (accel effect)
 Find the highest SCV and accel that produce acceptable quality.
 
 Height: 36mm (6 bands of 6mm), layer height: 0.3mm.
-PA=0.68, EM=0.96, retract 2.28mm@40mm/s, fan 15%.
+Nozzle and bed temperatures, PA, EM, retraction and fan come from the selected
+material set.
 """
 
+import argparse
 import math
+
+from calib_profiles import MATERIALS
+
+parser = argparse.ArgumentParser(description="SCV/acceleration hybrid test")
+parser.add_argument("--material", choices=sorted(MATERIALS), default="asa")
+args = parser.parse_args()
+mat = MATERIALS[args.material]
 
 layer_height = 0.3
 line_width = 0.45
 filament_d = 1.75
-nozzle_temp = 265
-bed_temp_first = 120
-bed_temp_rest = 95
-pressure_advance = 0.68
-em_pct = 96
-fan_pct = 15
+nozzle_temp = mat["nozzle_temp"]
+bed_temp_first = mat["bed_temp_first"]
+bed_temp_rest = mat["bed_temp_rest"]
+pressure_advance = mat["pressure_advance"]
+em_pct = mat["em_pct"]
+fan_pct = mat["fan_pct"]
 
 cube_size = 20.0
 n_perimeters = 2
@@ -33,8 +42,8 @@ speed_print = 60
 speed_first = 20
 speed_travel = 200
 
-retract_length = 2.28
-retract_speed = 40
+retract_length = mat["retract_length"]
+retract_speed = mat["retract_speed"]
 
 scv_values = [1, 3, 5, 7, 9]
 accel_values = [500, 1000, 1500, 2000, 2500, 3000]
@@ -67,7 +76,7 @@ min_y = int(bed_y_center - cube_size / 2)
 max_y = int(bed_y_center + cube_size / 2)
 
 lines = []
-lines.append("; SCV/Acceleration Hybrid Test - ASA")
+lines.append(f"; SCV/Acceleration Hybrid Test - {mat['label']}")
 lines.append(f"; {n_towers} towers, SCV values: {', '.join(str(v) for v in scv_values)} mm/s")
 lines.append(f"; Accel bands: {', '.join(str(v) for v in accel_values)} mm/s^2")
 lines.append(f"; Band height: {band_height}mm, total height: {total_height}mm")
@@ -87,6 +96,7 @@ lines.append("")
 
 lines.append("M190 S0")
 lines.append("M104 S0")
+lines.append("M107")
 lines.append(f"START_PRINT_STAGE_ONE BED_TEMP={bed_temp_first}")
 lines.append("G4 P60000")
 lines.append(f"START_PRINT_STAGE_TWO_04 EXTRUDER_TEMP={nozzle_temp} MESH_AREA_START_X={min_x} MESH_AREA_START_Y={min_y} MESH_AREA_END_X={max_x} MESH_AREA_END_Y={max_y}")
@@ -212,7 +222,7 @@ lines.append("SET_VELOCITY_LIMIT ACCEL=1000 SQUARE_CORNER_VELOCITY=6")
 lines.append("G1 Z150 F600")
 lines.append("END_PRINT")
 
-output_path = "/tmp/scv_accel_test.gcode"
+output_path = f"/tmp/calib_{args.material}_scv_accel_test.gcode"
 with open(output_path, "w") as f:
     f.write("\n".join(lines) + "\n")
 

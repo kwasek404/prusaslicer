@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bridge speed/flow matrix calibration test for ASA on Klipper Ender-3.
+"""Bridge speed/flow matrix calibration test for Klipper Ender-3.
 
 5x5 matrix:
   rows (Y, front to back): bridge_flow_ratio = [0.7, 0.8, 0.9, 1.0, 1.1]
@@ -12,18 +12,24 @@ Each cell:
   - Bridge: 25 parallel lines spanning the 30 mm air gap between towers
   - Bridge layer at z = 8.4 mm (tower top + 0.4 mm thick bridge height)
 
-Constants for all cells:
-  - extruder 265 C, bed 120 C first layer / 95 C rest
-  - fan 15% constant from layer 0
-  - pressure_advance 0.68, M221 S96 (extrusion multiplier 0.96)
-  - firmware retraction 2.28 mm at 40 mm/s
+Material values (extruder and bed temperature, fan, pressure advance, EM,
+retraction) come from the selected material set in calib_profiles.py.
+Other constants:
   - max_accel 1000, square_corner_velocity 5
   - skew correction loaded automatically by START_PRINT_STAGE_TWO_04
 
-Output: /tmp/bridge_matrix_test.gcode
+Output: /tmp/calib_<material>_bridge_matrix_test.gcode
 """
 
+import argparse
 import math
+
+from calib_profiles import MATERIALS
+
+parser = argparse.ArgumentParser(description="Bridge speed/flow matrix test")
+parser.add_argument("--material", choices=sorted(MATERIALS), default="asa")
+args = parser.parse_args()
+mat = MATERIALS[args.material]
 
 # === Geometry ===
 TOWER_X = 4.0
@@ -55,6 +61,13 @@ ORIGIN_Y = 7 + (219 - TOTAL_Y) / 2  # 79.5
 
 flow_ratios = [0.7, 0.8, 0.9, 1.0, 1.1]
 speeds_mms = [20, 30, 40, 50, 60]
+
+# === Material ===
+NOZZLE_TEMP = mat["nozzle_temp"]
+BED_TEMP_FIRST = mat["bed_temp_first"]
+BED_TEMP_REST = mat["bed_temp_rest"]
+FAN_PCT = mat["fan_pct"]
+FAN_S = int(round(FAN_PCT * 255 / 100))
 
 # === Speeds ===
 PERIM_S = 60
@@ -89,7 +102,7 @@ def emit(s=""):
 
 # === Header ===
 emit("; Bridge speed/flow calibration matrix 5x5")
-emit("; ASA, Ender-3 BLTouch, Klipper")
+emit(f"; {mat['label']}, Ender-3 BLTouch, Klipper")
 emit(";")
 emit("; Matrix layout (looking at bed from above, front = Y_min):")
 emit(";")
@@ -109,27 +122,29 @@ emit(f"; Tower {TOWER_H} mm tall, hollow w/ 2 perimeters,"
      f" {N_BOTTOM_SOLID} solid bottom + {N_TOP_SOLID} solid top layers")
 emit(f"; Bridge: 25 parallel lines, layer thickness {BRIDGE_H} mm at z={TOWER_H + BRIDGE_H:.1f}")
 emit(";")
-emit("; Constants: temp 265C, bed 120/95C, fan 15%, PA=0.68, EM=0.96")
+emit(f"; Constants: temp {NOZZLE_TEMP}C, bed {BED_TEMP_FIRST}/{BED_TEMP_REST}C,"
+     f" fan {FAN_PCT}%, PA={mat['pressure_advance']}, EM={mat['em_pct'] / 100:.2f}")
 emit("")
 
 # === Start print ===
 emit("M190 S0")
 emit("M104 S0")
-emit("START_PRINT_STAGE_ONE BED_TEMP=120")
+emit("M107")
+emit(f"START_PRINT_STAGE_ONE BED_TEMP={BED_TEMP_FIRST}")
 emit("G4 P60000")
 mesh_xmin = ORIGIN_X
 mesh_ymin = ORIGIN_Y
 mesh_xmax = ORIGIN_X + TOTAL_X
 mesh_ymax = ORIGIN_Y + TOTAL_Y
 emit(
-    f"START_PRINT_STAGE_TWO_04 EXTRUDER_TEMP=265"
+    f"START_PRINT_STAGE_TWO_04 EXTRUDER_TEMP={NOZZLE_TEMP}"
     f" MESH_AREA_START_X={mesh_xmin:.2f} MESH_AREA_START_Y={mesh_ymin:.2f}"
     f" MESH_AREA_END_X={mesh_xmax:.2f} MESH_AREA_END_Y={mesh_ymax:.2f}"
 )
-emit("SET_PRESSURE_ADVANCE ADVANCE=0.68")
-emit("SET_RETRACTION RETRACT_LENGTH=2.28 RETRACT_SPEED=40 UNRETRACT_SPEED=40")
-emit("M221 S96")
-emit("M106 S38 ; fan 15%")
+emit(f"SET_PRESSURE_ADVANCE ADVANCE={mat['pressure_advance']}")
+emit(f"SET_RETRACTION RETRACT_LENGTH={mat['retract_length']}"
+     f" RETRACT_SPEED={mat['retract_speed']} UNRETRACT_SPEED={mat['retract_speed']}")
+emit(f"M221 S{mat['em_pct']}")
 emit("G92 E0")
 emit("M83 ; relative E")
 emit("")
@@ -203,7 +218,8 @@ for layer in range(N_LAYERS):
     label = "SOLID" if is_solid else "hollow"
     emit(f"; --- Layer {layer + 1}/{N_LAYERS} z={z:.3f} {label} ---")
     if layer == 1:
-        emit("M140 S95 ; drop bed temp after first layer")
+        emit(f"M140 S{BED_TEMP_REST} ; drop bed temp after first layer")
+        emit(f"M106 S{FAN_S} ; fan {FAN_PCT}%")
     emit(f"G1 Z{z:.3f} F{f(TRAVEL_S)}")
     for row in range(N):
         for col in range(N):
@@ -251,7 +267,7 @@ for row in range(N):
 emit("G1 Z150 F600")
 emit("END_PRINT")
 
-out_path = "/tmp/bridge_matrix_test.gcode"
+out_path = f"/tmp/calib_{args.material}_bridge_matrix_test.gcode"
 with open(out_path, "w") as fp:
     fp.write("\n".join(gcode))
 print(f"Wrote {len(gcode)} lines to {out_path}")

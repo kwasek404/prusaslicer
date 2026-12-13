@@ -1,30 +1,38 @@
 #!/usr/bin/env python3
-"""Generate retraction matrix test G-code for ASA calibration.
+"""Generate retraction matrix test G-code.
 
 6 column-pair towers with different retract speeds (20/30/40/50/60/70 mm/s).
 Retract length increases with height from 1.0mm to 5.0mm.
 Each tower has two 8x8mm columns 6mm apart - stringing visible in the gap.
 
-Height: 50mm, layer height: 0.3mm, 2 perimeters, 15% fan.
-PA=0.68, EM=0.96 (M221 S96).
+Height: 50mm, layer height from the material's test_layer, 2 perimeters.
+Fan, pressure advance and EM come from the material set.
 
 Result: inspect gaps between columns. Find minimum retract length per speed
 where stringing disappears. Pick the combination with clean gaps at lowest
 retract length and lowest speed (less filament grinding).
 """
 
+import argparse
 import math
 
-layer_height = 0.3
+from calib_profiles import MATERIALS
+
+parser = argparse.ArgumentParser(description="Retraction matrix test")
+parser.add_argument("--material", choices=sorted(MATERIALS), default="asa")
+args = parser.parse_args()
+mat = MATERIALS[args.material]
+
+layer_height = mat["test_layer"]
 line_width = 0.45
 filament_d = 1.75
-nozzle_temp = 265
-bed_temp_first = 120
-bed_temp_rest = 95
+nozzle_temp = mat["nozzle_temp"]
+bed_temp_first = mat["bed_temp_first"]
+bed_temp_rest = mat["bed_temp_rest"]
 total_height = 50.0
-pressure_advance = 0.68
-em_pct = 96
-fan_pct = 15
+pressure_advance = mat["pressure_advance"]
+em_pct = mat["em_pct"]
+fan_pct = mat["fan_pct"]
 
 column_size = 8.0
 column_gap = 6.0
@@ -60,7 +68,7 @@ min_y = int(tower_centers[0][1] - column_size / 2)
 max_y = int(tower_centers[0][1] + column_size / 2)
 
 lines = []
-lines.append("; Retraction Matrix Test - ASA")
+lines.append(f"; Retraction Matrix Test - {mat['label']}")
 lines.append(f"; {n_towers} towers, retract speeds: {', '.join(f'{s}mm/s' for s in retract_speeds)}")
 lines.append(f"; Retract length: {retract_length_start}mm (bottom) to {retract_length_end}mm (top)")
 lines.append(f"; Each tower: two {column_size}x{column_size}mm columns, {column_gap}mm gap")
@@ -75,6 +83,7 @@ lines.append("")
 
 lines.append("M190 S0")
 lines.append("M104 S0")
+lines.append("M107")
 lines.append(f"START_PRINT_STAGE_ONE BED_TEMP={bed_temp_first}")
 lines.append("G4 P60000")
 lines.append(f"START_PRINT_STAGE_TWO_04 EXTRUDER_TEMP={nozzle_temp} MESH_AREA_START_X={min_x} MESH_AREA_START_Y={min_y} MESH_AREA_END_X={max_x} MESH_AREA_END_Y={max_y}")
@@ -194,7 +203,7 @@ lines.append("")
 lines.append("G1 Z150 F600")
 lines.append("END_PRINT")
 
-output_path = "/tmp/retraction_test.gcode"
+output_path = f"/tmp/calib_{args.material}_retraction_test.gcode"
 with open(output_path, "w") as f:
     f.write("\n".join(lines) + "\n")
 

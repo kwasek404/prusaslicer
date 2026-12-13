@@ -18,14 +18,22 @@ Height: 35mm, layer: 0.3mm, 2 perimeters, inner-first.
 Result: 4 speeds x 7 fan levels x (4 overhang angles + bridges).
 """
 
+import argparse
 import math
+
+from calib_profiles import MATERIALS
+
+parser = argparse.ArgumentParser(description="Speed/cooling matrix test")
+parser.add_argument("--material", choices=sorted(MATERIALS), default="asa")
+args = parser.parse_args()
+mat = MATERIALS[args.material]
 
 layer_height = 0.3
 line_width = 0.45
 filament_d = 1.75
-nozzle_temp = 265
-bed_temp_first = 120
-bed_temp_rest = 95
+nozzle_temp = mat["nozzle_temp"]
+bed_temp_first = mat["bed_temp_first"]
+bed_temp_rest = mat["bed_temp_rest"]
 total_height = 35.0
 base_size = 20.0
 n_perimeters = 2
@@ -149,12 +157,13 @@ G.append(f"; Base {base_size}x{base_size}mm  height {total_height}mm  {n_layers}
 G.append(f"; Layer {layer_height}mm  width {line_width}mm  {n_perimeters} perimeters inner-first")
 G.append(f"; Travel lane Y={travel_y}")
 G.append("")
-G.append("SET_PRESSURE_ADVANCE ADVANCE=0.68")
-G.append("SET_RETRACTION RETRACT_LENGTH=2.28 RETRACT_SPEED=40 UNRETRACT_SPEED=40")
-G.append("M221 S96")
+G.append(f"SET_PRESSURE_ADVANCE ADVANCE={mat['pressure_advance']}")
+G.append(f"SET_RETRACTION RETRACT_LENGTH={mat['retract_length']} RETRACT_SPEED={mat['retract_speed']} UNRETRACT_SPEED={mat['retract_speed']}")
+G.append(f"M221 S{mat['em_pct']}")
 G.append("")
 G.append("M190 S0")
 G.append("M104 S0")
+G.append("M107")
 G.append(f"START_PRINT_STAGE_ONE BED_TEMP={bed_temp_first}")
 G.append("G4 P60000")
 G.append(f"START_PRINT_STAGE_TWO_04 EXTRUDER_TEMP={nozzle_temp}"
@@ -276,7 +285,7 @@ G.append("")
 G.append("G1 Z150 F600")
 G.append("END_PRINT")
 
-output = "/tmp/speed_fan_test.gcode"
+output = f"/tmp/calib_{args.material}_speed_fan_test.gcode"
 with open(output, "w") as f:
     f.write("\n".join(G) + "\n")
 

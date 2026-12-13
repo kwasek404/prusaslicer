@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate extrusion multiplier test G-code for ASA calibration.
+"""Generate extrusion multiplier test G-code.
 
 5 cubes 30x30x3mm with EM values: 0.90, 0.93, 0.96, 0.99, 1.02.
 2 perimeters, solid monotonic line infill, 10 layers at 0.3mm.
@@ -7,23 +7,31 @@ Tick marks on front face for identification (1-5 ticks).
 M221 switched per-cube within each layer.
 
 Speeds: perim 30, solid_infill 20, top_solid 15, first_layer 15, travel 200 mm/s.
-Fan: 15% (M106 S38) from layer 1, off on first layer.
-PA=0.68, firmware retraction G10/G11.
+Fan: material fan_pct from layer 1, off on first layer.
+PA and retraction from the material set, firmware retraction G10/G11.
 """
 
+import argparse
 import math
+
+from calib_profiles import MATERIALS
+
+parser = argparse.ArgumentParser(description="Extrusion multiplier test")
+parser.add_argument("--material", choices=sorted(MATERIALS), default="asa")
+args = parser.parse_args()
+mat = MATERIALS[args.material]
 
 layer_height = 0.3
 line_width = 0.45
 filament_d = 1.75
-nozzle_temp = 265
-bed_temp_first = 120
-bed_temp_rest = 95
+nozzle_temp = mat["nozzle_temp"]
+bed_temp_first = mat["bed_temp_first"]
+bed_temp_rest = mat["bed_temp_rest"]
 n_layers = 10
 cube_size = 30.0
 n_perimeters = 2
-pressure_advance = 0.68
-fan_pct = 15
+pressure_advance = mat["pressure_advance"]
+fan_pct = mat["fan_pct"]
 
 speed_perim = 30
 speed_infill = 20
@@ -52,7 +60,7 @@ min_y = int(cube_centers[0][1] - cube_size / 2)
 max_y = int(cube_centers[0][1] + cube_size / 2)
 
 lines = []
-lines.append("; Extrusion Multiplier Test - ASA")
+lines.append(f"; Extrusion Multiplier Test - {mat['label']}")
 lines.append(f"; {n_cubes} cubes, EM values: {', '.join(f'{v:.2f}' for v in em_values)}")
 lines.append(f"; {cube_size}x{cube_size}x{n_layers * layer_height:.1f}mm, {n_perimeters} perimeters, solid infill")
 lines.append(f"; Layer height: {layer_height}mm, Line width: {line_width}mm")
@@ -61,11 +69,12 @@ lines.append(f"; PA={pressure_advance}, Fan={fan_pct}%, Firmware retraction")
 lines.append("")
 
 lines.append(f"SET_PRESSURE_ADVANCE ADVANCE={pressure_advance}")
-lines.append("SET_RETRACTION RETRACT_LENGTH=3.5")
+lines.append(f"SET_RETRACTION RETRACT_LENGTH={mat['retract_length']}")
 lines.append("")
 
 lines.append("M190 S0")
 lines.append("M104 S0")
+lines.append("M107")
 lines.append(f"START_PRINT_STAGE_ONE BED_TEMP={bed_temp_first}")
 lines.append("G4 P60000")
 lines.append(f"START_PRINT_STAGE_TWO_04 EXTRUDER_TEMP={nozzle_temp} MESH_AREA_START_X={min_x} MESH_AREA_START_Y={min_y} MESH_AREA_END_X={max_x} MESH_AREA_END_Y={max_y}")
@@ -206,14 +215,15 @@ for layer_num in range(n_layers):
         if layer_num >= 2 and layer_num <= 4:
             lines.extend(draw_tick_marks(cx, cy, cube_idx + 1, layer_num, is_first))
 
-    lines.append(f"M221 S100")
+    lines.append(f"M221 S{mat['em_pct']}")
     lines.append("")
 
 lines.append("")
 lines.append("G1 Z150 F600")
 lines.append("END_PRINT")
 
-with open("/tmp/em_test.gcode", "w") as f:
+output_path = f"/tmp/calib_{args.material}_em_test.gcode"
+with open(output_path, "w") as f:
     f.write("\n".join(lines) + "\n")
 
 print(f"Generated {len(lines)} lines, {n_layers} layers, {n_cubes} cubes")

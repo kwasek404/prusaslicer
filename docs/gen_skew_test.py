@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate skew correction test G-code for ASA calibration.
+"""Generate skew correction test G-code.
 
 Based on Klipper's skew_correction requirements.
 https://www.klipper3d.org/Skew_Correction.html
@@ -23,20 +23,29 @@ D = back-left (4 ticks)
 Ticks are small lines extending outward from each corner.
 Different count per corner for identification.
 
-PA=0.68, EM=0.96, retract 2.28mm@40mm/s, fan 15%, accel=3000, SCV=5.
+Nozzle and bed temperatures, PA, EM, retraction and fan come from the selected
+material set. accel=3000, SCV=5.
 """
 
+import argparse
 import math
+
+from calib_profiles import MATERIALS
+
+parser = argparse.ArgumentParser(description="Skew correction test")
+parser.add_argument("--material", choices=sorted(MATERIALS), default="asa")
+args = parser.parse_args()
+mat = MATERIALS[args.material]
 
 layer_height = 0.3
 line_width = 0.45
 filament_d = 1.75
-nozzle_temp = 265
-bed_temp_first = 120
-bed_temp_rest = 95
-pressure_advance = 0.68
-em_pct = 96
-fan_pct = 15
+nozzle_temp = mat["nozzle_temp"]
+bed_temp_first = mat["bed_temp_first"]
+bed_temp_rest = mat["bed_temp_rest"]
+pressure_advance = mat["pressure_advance"]
+em_pct = mat["em_pct"]
+fan_pct = mat["fan_pct"]
 
 rect_w = 140.0
 rect_h = 100.0
@@ -45,8 +54,8 @@ speed_print = 60
 speed_first = 20
 speed_travel = 200
 
-retract_length = 2.28
-retract_speed = 40
+retract_length = mat["retract_length"]
+retract_speed = mat["retract_speed"]
 
 bed_x_min = 4
 bed_x_max = 222
@@ -92,15 +101,20 @@ G("; Corner marks: A=1tick B=2ticks C=3ticks D=4ticks")
 G("")
 G(f"M140 S{bed_temp_first}")
 G(f"M104 S150")
-G(f"START_PRINT_STAGE_ONE EXTRUDER_TEMP={nozzle_temp} BED_TEMP={bed_temp_rest} AREA_START={r_x_min:.1f},{r_y_min:.1f} AREA_END={r_x_max:.1f},{r_y_max:.1f}")
+G("M107")
+G(f"START_PRINT_STAGE_ONE BED_TEMP={bed_temp_first}")
 G(f"M109 S{nozzle_temp}")
 G(f"SET_PRESSURE_ADVANCE ADVANCE={pressure_advance}")
 G(f"SET_RETRACTION RETRACT_LENGTH={retract_length} RETRACT_SPEED={retract_speed} UNRETRACT_SPEED={retract_speed}")
 G(f"M221 S{em_pct}")
 G(f"SET_VELOCITY_LIMIT ACCEL=3000")
 G(f"SET_VELOCITY_LIMIT SQUARE_CORNER_VELOCITY=5")
+G(
+    f"START_PRINT_STAGE_TWO_04 EXTRUDER_TEMP={nozzle_temp}"
+    f" MESH_AREA_START_X={r_x_min:.1f} MESH_AREA_START_Y={r_y_min:.1f}"
+    f" MESH_AREA_END_X={r_x_max:.1f} MESH_AREA_END_Y={r_y_max:.1f}"
+)
 G("SET_SKEW CLEAR=1")
-G(f"START_PRINT_STAGE_TWO_04")
 G("")
 
 G("G92 E0")
@@ -161,7 +175,7 @@ G("; Then: SET_SKEW XY=<AC>,<BD>,<AD>")
 G("G1 Z150 F600")
 G("END_PRINT")
 
-output_path = "/tmp/skew_test.gcode"
+output_path = f"/tmp/calib_{args.material}_skew_test.gcode"
 with open(output_path, "w") as f:
     f.write("\n".join(lines) + "\n")
 

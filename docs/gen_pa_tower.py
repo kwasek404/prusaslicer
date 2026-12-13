@@ -1,32 +1,54 @@
 #!/usr/bin/env python3
-"""Generate pressure advance calibration tower G-code for ASA.
+"""Generate pressure advance calibration tower G-code.
 
-Square tower 60x60mm, 50mm tall, 0.3mm layers.
-PA increases linearly with height: 0.0 at Z=0 to 1.0 at Z=50.
-SET_PRESSURE_ADVANCE issued at each layer.
-2 perimeters (outer + inner) at 80mm/s to make PA effects visible.
+Square tower 60x60mm, 50mm tall, layer height from the material's test_layer.
+PA increases linearly with height over the range given by --pa-start and
+--pa-end, 0.0 to 1.0 by default. SET_PRESSURE_ADVANCE issued at each layer.
+2 perimeters (outer + inner) at the material's test_speed to make PA effects visible.
 
-Result: inspect tower for cleanest corners. PA = Z_best * (1.0 / 50).
-With 0.020 PA/mm, Z=34mm => PA=0.68.
+Result: inspect tower for cleanest corners and read PA off the header, which
+prints the increment actually used for the selected range.
 """
 
+import argparse
 import math
 
-layer_height = 0.3
+from calib_profiles import MATERIALS
+
+parser = argparse.ArgumentParser(description="Pressure advance calibration tower")
+parser.add_argument("--material", choices=sorted(MATERIALS), default="asa")
+parser.add_argument(
+    "--pa-start",
+    type=float,
+    default=0.0,
+    help="Pressure advance at the first layer (default: 0.0)",
+)
+parser.add_argument(
+    "--pa-end",
+    type=float,
+    default=1.0,
+    help="Pressure advance reached at the top of the tower (default: 1.0)",
+)
+args = parser.parse_args()
+if args.pa_end <= args.pa_start:
+    parser.error("--pa-end must be greater than --pa-start")
+mat = MATERIALS[args.material]
+
+layer_height = mat["test_layer"]
 line_width = 0.45
 filament_d = 1.75
-nozzle_temp = 265
-bed_temp_first = 120
-bed_temp_rest = 95
+nozzle_temp = mat["nozzle_temp"]
+bed_temp_first = mat["bed_temp_first"]
+bed_temp_rest = mat["bed_temp_rest"]
 total_height = 50.0
 tower_size = 60.0
 n_perimeters = 2
-pa_start = 0.0
-pa_end = 1.0
-speed_perim = 80
+pa_start = args.pa_start
+pa_end = args.pa_end
+speed_perim = mat["test_speed"]
 speed_first = 15
 speed_travel = 200
-fan_pct = 15
+fan_pct = mat["fan_pct"]
 
 cx = 115.0
 cy = 115.0
@@ -46,21 +68,22 @@ min_y = int(cy - half)
 max_y = int(cy + half)
 
 lines = []
-lines.append("; Pressure Advance Calibration Tower - ASA")
+lines.append(f"; Pressure Advance Calibration Tower - {mat['label']}")
 lines.append(f"; {tower_size}x{tower_size}mm, {total_height}mm tall, {n_perimeters} perimeters")
 lines.append(f"; PA range: {pa_start} to {pa_end} (linear with height)")
 lines.append(f"; PA per mm: {(pa_end - pa_start) / total_height:.4f}")
 lines.append(f"; Layer height: {layer_height}mm, Line width: {line_width}mm")
 lines.append(f"; Perimeter speed: {speed_perim}mm/s (to make PA visible)")
-lines.append(f"; Read result: PA = Z_mm * {(pa_end - pa_start) / total_height:.4f}")
+lines.append(f"; Read result: PA = {pa_start} + Z_mm * {(pa_end - pa_start) / total_height:.4f}")
 lines.append("")
 
 lines.append(f"SET_PRESSURE_ADVANCE ADVANCE={pa_start}")
-lines.append("SET_RETRACTION RETRACT_LENGTH=3.5")
+lines.append(f"SET_RETRACTION RETRACT_LENGTH={mat['retract_length']}")
 lines.append("")
 
 lines.append("M190 S0")
 lines.append("M104 S0")
+lines.append("M107")
 lines.append(f"START_PRINT_STAGE_ONE BED_TEMP={bed_temp_first}")
 lines.append("G4 P60000")
 lines.append(f"START_PRINT_STAGE_TWO_04 EXTRUDER_TEMP={nozzle_temp} MESH_AREA_START_X={min_x} MESH_AREA_START_Y={min_y} MESH_AREA_END_X={max_x} MESH_AREA_END_Y={max_y}")
@@ -73,7 +96,7 @@ lines.append("")
 for layer_num in range(n_layers):
     z = round((layer_num + 1) * layer_height, 3)
     is_first = (layer_num == 0)
-    pa = round(pa_start + layer_num * pa_per_layer, 4)
+    pa = round(pa_start + (layer_num + 1) * pa_per_layer, 4)
 
     lines.append(f"; Layer {layer_num}, Z={z:.3f}, PA={pa:.4f}")
     lines.append(f"G1 Z{z:.3f} F300")
@@ -110,7 +133,8 @@ lines.append("")
 lines.append("G1 Z150 F600")
 lines.append("END_PRINT")
 
-with open("/tmp/square_tower_pa.gcode", "w") as f:
+output_path = f"/tmp/calib_{args.material}_pa_tower.gcode"
+with open(output_path, "w") as f:
     f.write("\n".join(lines) + "\n")
 
 print(f"Generated {len(lines)} lines, {n_layers} layers")
