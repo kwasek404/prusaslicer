@@ -26,8 +26,8 @@ Based on [Ellis' Print Tuning Guide](https://ellis3dp.com/Print-Tuning-Guide/).
 | extrusion_multiplier (ASA) | **0.96** (via M221 S96 in filament gcode) | filament gcode |
 | retract_length (ASA) | **2.28mm** (via SET_RETRACTION in filament gcode) | filament gcode |
 | retract_speed / unretract_speed | **40 / 40 mm/s** (via SET_RETRACTION in filament gcode) | filament gcode |
-| max_accel | **1000** (reverted from 3000 due to ringing, awaits input shaper calibration) | printer.cfg [printer] |
-| input_shaper | **DISABLED** (no accelerometer, stale values after hardware changes) | printer.cfg [input_shaper] |
+| max_accel | **1000** (reverted from 3000 due to ringing, input shaper now active, raise pending validation) | printer.cfg [printer] |
+| input_shaper | **ACTIVE** mzv, X=35.7 Hz, Y=49.2 Hz (measured 2026-12-13/14, see 4.4) | printer.cfg [input_shaper] |
 | square_corner_velocity | **5** | printer.cfg [printer] |
 | skew_correction | XY=-0.20°, XZ=0.16°, YZ=-0.89° (my_skew_profile) | printer.cfg [skew_correction] |
 | hotend PID | **Kp=22.659 Ki=0.763 Kd=168.241** | printer.cfg [extruder] |
@@ -437,7 +437,7 @@ Old values (mzv, X=35.9 Hz, Y=50.7 Hz) potentially wrong after hardware changes.
 1. Comment out `[input_shaper]` section in printer.cfg.
 2. Deploy and restart Klipper.
 
-> **Status**: DONE - input shaper section commented out, Klipper restarted.
+> **Status**: DONE on 2026-04-17 - input shaper section commented out, Klipper restarted. Superseded: the shaper was measured and re-enabled on 2026-12-14, see 4.4.
 
 ### 4.1 SCV/Acceleration Hybrid Test
 
@@ -510,73 +510,101 @@ Generator: `docs/gen_bridge_matrix_test.py`
 > **Result**: flow=0.7, speed=20 mm/s was the only nearly perfect cell. Higher speeds and higher flow both degraded quality (more sag, less cohesive strands).
 > Applied to print profile: `bridge_flow_ratio = 0.7`, `bridge_speed = 20`.
 
-### 4.4 Input Shaper and Ringing Measurement (NOT STARTED)
+### 4.4 Input Shaper and Ringing Measurement (COMPLETE 2026-12-14)
 
-> **Status**: **NOT STARTED**. No step below has been executed and no value below is a measured result.
+> **Status**: **COMPLETE**. Measured on 2026-12-13/14, applied and deployed on 2026-12-14. The shaper is active in `klipper/printer.cfg`.
 
-**Why it is deferred**: motion calibration is filament-agnostic, so it was deliberately sequenced after the PETG revival instead of blocking it. The mechanical gate in step 1 must pass first, because tightening a belt changes the resonance frequency and invalidates any measurement taken before it.
+**Scope**: this section is machine-level, not material-level, even though it lives in the ASA guide. Resonance frequencies are a property of the frame, the belts and the moving mass, so the result applies to every filament. It is recorded here because this is the guide that carries the motion work. The PETG guide cross-references this section instead of duplicating it.
 
-**Why it matters**: `[input_shaper]` is disabled (`klipper/printer.cfg:155-158`), and `max_accel` was reverted from 3000 to 1000 on 2026-04-17 (commit `fe2c352`) because of ringing. The printer therefore has zero resonance compensation today.
+**Why it mattered**: `[input_shaper]` was commented out, and `max_accel` was reverted from 3000 to 1000 on 2026-04-17 (commit `fe2c352`) because of ringing. Until 2026-12-14 the printer ran with no resonance compensation at all.
 
-**Method**: print-based resonance measurement from the [Klipper Resonance Compensation documentation](https://www.klipper3d.org/Resonance_Compensation.html). No accelerometer is required. `TEST_RESONANCES` and `SHAPER_CALIBRATE` need a real accelerometer chip (ADXL345 or similar), so both are unavailable on this printer.
+**Method**: print-based resonance measurement from the [Klipper Resonance Compensation documentation](https://www.klipper3d.org/Resonance_Compensation.html). No accelerometer is required and none is fitted to this machine. `TEST_RESONANCES` and `SHAPER_CALIBRATE` need `[resonance_tester]` with a real accelerometer chip (ADXL345 or similar), so both remain unavailable here. `SET_INPUT_SHAPER` exists only while an `[input_shaper]` section is present, which is why it reported nothing while the section was commented out.
 
-**Test model**: `ringing_tower.stl` from the Klipper source tree. Confirmed present on the printer host at `/home/kwasek/klipper/docs/prints/ringing_tower.stl` (895219 bytes, dated 2024-03-17). Nothing was copied or downloaded.
+**Test model**: the Klipper ringing tower, downloaded from `https://www.klipper3d.org/prints/ringing_tower.stl` (895219 bytes). The file is not present on this host, so `--stl` must be passed to the generator.
 
-1. **Pass the mechanical gate.** Record the measured numbers for:
-   - Belt tension on X and Y.
-   - Pulley set screws.
-   - Carriage and bed roller play.
-   - Z leadscrew sync.
+Generator: `docs/gen_ringing_tower.py`. The default `--shaper off` resets the shaper and emits the measurement preamble. `--shaper on` keeps the configured shaper active, which turns the same tower into a `max_accel` validation.
 
-   Phase 0 of this guide has never had recorded results. Belt tension also sets the resonance frequency directly, so a measurement taken before tightening is worthless.
+#### Mechanical gate (passed 2026-12-13)
 
-2. **Slice the test model.** Settings:
-   - Layer height: **0.2** or **0.25mm**.
-   - Perimeters: **1-2**, or vase mode with a **1-2mm** base.
-   - External perimeter speed: **80-100 mm/s** (this is V in the formula below).
-   - Minimum layer time: **at most 3 seconds**.
-   - Dynamic acceleration control: **disabled** in the slicer.
+Performed by the operator before slicing, as a visual and tactile check:
 
-   The repo's print profiles already set `machine_limits_usage = time_estimate_only`, so no motion limits are emitted into the G-code.
+- Belt tension on X and Y, checked by pluck.
+- Pulley grub screws seated on the shaft flat.
+- V-slot roller play on X and on the bed.
+- Z leadscrew synchronization.
+- Extruder arm.
 
-3. **Prepare the runtime.** In the console before starting the print:
+No defects were found. No measurements were taken - this was a visual and tactile check, not a recorded set of numbers, and it is a precondition rather than a calibration. Belt tension sets the resonance frequency directly, so a measurement taken before a re-tension would be worthless.
+
+#### Procedure as executed
+
+1. **Prepare the runtime.** In the console before starting the print:
    ```
    SET_VELOCITY_LIMIT MINIMUM_CRUISE_RATIO=0
    SET_PRESSURE_ADVANCE ADVANCE=0
    ```
-   Leave `square_corner_velocity` at **5.0**. The documentation advises never raising it.
-
-4. **Start the acceleration ramp.**
+   The generator preamble also resets the input shaper, so the tower sees the bare frame.
+2. **Print the tower.** PETG at 250 C, bed 85 C first layer and 70 C steady, 40 percent fan, 300 layers of 0.2 mm for 60 mm total height, 2 perimeters, external perimeter at 80 mm/s. No `M201`, `M203`, `M204` or `M205` is emitted, so nothing clamps the ramp.
+3. **Start the acceleration ramp** inside the generated G-code:
    ```
    TUNING_TOWER COMMAND=SET_VELOCITY_LIMIT PARAMETER=ACCEL START=1500 STEP_DELTA=500 STEP_HEIGHT=5
    ```
-
-5. **Measure the ringing frequency.** Use the marks on the back of the model - **X** marks for the X axis, **Y** marks for the Y axis.
-   - Measure the distance **D** in mm across several oscillations near the notches. Skip the first one or two.
-   - Count the oscillations **N**.
-   - Compute `f = V * N / D`, where **V** is the external perimeter velocity in mm/s.
-
-6. **Check validity.** The ringing pattern must follow the curved notches of the model. If it does not, it is not ringing - it is a mechanical or extruder problem, and that must be fixed before enabling any shaper.
-
-7. **Select the shaper type.**
-   - **MZV** is the safe default.
-   - **EI** may suit a bed slinger better, because the bed mass changes as the part fills.
-   - Smoothing, least to most: **ZV**, **MZV** and **ZVD** about equal **EI**, then **2HUMP_EI**, then **3HUMP_EI**.
-   - Below about **25 Hz** even MZV may over-smooth. In that case **ZV** is the fallback.
-
-8. **Select `max_accel`.** Take the minimum of two values read from the same test print:
-   - The acceleration where ringing is still acceptable.
-   - The acceleration where the **0.15mm** gap in the model's wall starts to widen (smoothing).
-
-   The documentation states explicitly that the acceleration number produced by the calibration script is a theoretical ceiling, not a recommendation.
-
-9. **Fallback for unstable oscillation spacing.** Multiple resonances on one axis make the spacing irregular. Then print the model three times with:
+   The start macro ends at `G1 Y20 Z1`, so Klipper measures the step from Z = 1. Bands therefore break at Z = 1, 6, 11 and so on through 56, and the top band runs at 7000 mm/s^2:
    ```
-   SET_INPUT_SHAPER SHAPER_TYPE=2HUMP_EI SHAPER_FREQ_X=60 SHAPER_FREQ_Y=60
+   ACCEL = 1500 + floor((Z - 1) / 5) * 500
    ```
-   then at **50 Hz** and then at **40 Hz**, each with the same `TUNING_TOWER` ramp. Pick the highest frequency that still improves the surface, then map it to EI at **50 Hz**, **40 Hz** or **33 Hz** respectively.
+4. **Read the faces.** The vertical groove on the -X face shows X-axis ringing. The groove on the -Y face shows Y-axis ringing. Measure the distance D in mm across several oscillations near the notches, skip the first one or two, and count the periods N. The frequency is:
+   ```
+   f = V * N / D
+   ```
+   with V = 80 mm/s, the external perimeter speed.
+5. **Validate the pattern.** Ringing must follow the curved notches. A pattern that does not follow them is a mechanical or extruder problem, and no shaper may be enabled until it is fixed.
+6. **Select the shaper type.** MZV is the safe default and is what was applied. Below about 25 Hz even MZV can over-smooth, where ZV is the fallback. EI may suit a bed slinger better because the bed mass changes as the part fills. Smoothing, least to most: ZV, then MZV and ZVD about equal to EI, then 2HUMP_EI, then 3HUMP_EI.
+7. **Expect 5-10 percent accuracy.** The print-based method is documented as accurate to roughly 5-10 percent, which is sufficient for most purposes.
 
-10. **Expect 5-10 percent accuracy.** The print-based method is documented as accurate to roughly 5-10 percent and sufficient for most purposes. An accelerometer would be more precise, but it is optional.
+The irregular-spacing fallback from the documentation (three prints at 60, 50 and 40 Hz with `2HUMP_EI`) was not needed, because the oscillation spacing was regular on both axes.
+
+#### Measured values
+
+| Axis | Periods N | Span D | Frequency |
+|---|---|---|---|
+| X | 5 | 11.2 mm | 35.7 Hz |
+| Y | 8 | 13 mm | 49.2 Hz |
+
+Two earlier Y readings were undercounts caused by counting too few periods: 4 periods over 7 mm gave 45.7 Hz, and 5 periods over 10.4 mm gave 38.5 Hz. The count grew toward the true value as the measured span grew, which is the expected signature of an undercount rather than a real second resonance.
+
+#### Cross-check against the historical calibration
+
+The commented-out `[input_shaper]` block carried `shaper_freq_x 35.944` and `shaper_freq_y 50.714`, measured earlier on this frame. The new print-based values agree to about 1 percent on X (35.7 against 35.944) and about 3 percent on Y (49.2 against 50.714). That agreement independently confirms both the axis assignment and the historical values: a swapped X and Y read would have failed by a wide margin.
+
+#### Ringing, not mechanical slack
+
+The ripples were present from the very bottom of the tower, weakest there and strongest at the top, with the same frequency throughout. That is the signature of ringing: amplitude proportional to acceleration, with periodic spacing along the wall. Mechanical slack would instead show as a step or a whole-wall offset at one height, with no periodicity.
+
+#### Applied configuration
+
+Deployed on 2026-12-14 and verified live, where `SET_INPUT_SHAPER` reported `shaper_type_x:mzv shaper_freq_x:35.700 damping_ratio_x:0.100000` and the matching Y line:
+
+```
+[input_shaper]
+shaper_freq_x: 35.7
+shaper_freq_y: 49.2
+shaper_type: mzv
+```
+
+The documentation advises setting `shaper_freq` equal to the measured value with no reduction factor, so no margin was subtracted. `damping_ratio` stays at the 0.1 default, which the documentation says needs no tuning.
+
+#### max_accel: not raised yet
+
+`max_accel` remains 1000 and has not been raised. Raising it needs a second print of the same tower with the shaper active:
+
+```bash
+python3 docs/gen_ringing_tower.py --material petg --shaper on --stl /path/to/ringing_tower.stl
+```
+
+Take the minimum of two accelerations read from that print: the acceleration where ringing reappears, and the acceleration where the 0.15 mm gap in the model's wall begins to widen through smoothing. One honest caveat: the 0.15 mm gap may not survive slicing at 2 perimeters and 0.45 mm extrusion width, in which case only the ringing criterion is readable and it sets the value one band lower.
+
+`square_corner_velocity` stays at 5. The documentation warns that raising it adds smoothing, which would invalidate the `max_accel` reading above. The documentation also states that the acceleration number produced by the calibration script is a theoretical ceiling, not a recommendation.
 
 ---
 
@@ -601,7 +629,7 @@ Fill in after completing each phase:
 | bed_mesh probe_count | 50x50 | **10x10** | YES |
 | horizontal_move_z | 1 | **5** | YES |
 | first_layer_height | 0.2 | **0.1** | YES |
-| input_shaper X/Y | 35.9/50.7 mzv | **DISABLED** | YES |
+| input_shaper X/Y | 35.9/50.7 mzv | **35.7/49.2 mzv** (measured 2026-12-13/14) | YES |
 | square_corner_velocity | 6 (default) | **5** | YES |
 | skew_correction | (none) | **XY=-0.20°, XZ=0.16°, YZ=-0.89°** | YES |
 | bridge_speed | 60 | **20** | YES |
@@ -663,7 +691,8 @@ M221 S<pct>                            # e.g., M221 S96 = 0.96 EM
 SET_RETRACTION RETRACT_LENGTH=<len> RETRACT_SPEED=<spd> UNRETRACT_SPEED=<spd>
 
 # Input shaper and accel
-SHAPER_CALIBRATE
+SET_INPUT_SHAPER                        # runtime shaper state, needs [input_shaper]
+SHAPER_CALIBRATE                       # needs accelerometer, unavailable here
 SET_VELOCITY_LIMIT ACCEL=<val>
 
 # Fetch config after remote changes
