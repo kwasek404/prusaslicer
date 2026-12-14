@@ -6,7 +6,7 @@ PETG revival tracker for this printer. Based on [Ellis' Print Tuning Guide](http
 
 **Filament**: Fiberlogy PETG - nozzle 250C, bed 70C (first layer 85C), enclosure closed.
 
-**Status**: Phases 2 (pressure advance), 3 (retraction) and 4 (extrusion multiplier) are complete. Pressure advance is 0.44, adopted from the 2026-12-12 tower and still awaiting validation on a real part. Retraction is 4.2 mm at 40/40 mm/s, measured 2026-12-13 from the retraction matrix. Extrusion multiplier is 1.03, measured 2026-12-13 from the EM test. Phase 5 (speed and fan) is partly read: fan is 40 percent, taken from the 80 mm/s tower on 2026-12-13, and still awaits confirmation on a real part because the matrix was interrupted before the lowest fan bands were printed. Temperature and bridge are pending, and their profile values are carried over from earlier profiles and provisional until the phase that measures them is complete.
+**Status**: Phases 2 (pressure advance), 3 (retraction) and 4 (extrusion multiplier) are complete. Pressure advance is 0.44, adopted from the 2026-12-12 tower and still awaiting validation on a real part. Retraction is 4.2 mm at 40/40 mm/s, measured 2026-12-13 from the retraction matrix. Extrusion multiplier is 1.03, measured 2026-12-13 from the EM test. Phase 5 (speed and fan) is partly read: fan is 40 percent, taken from the 80 mm/s tower on 2026-12-13, and still awaits confirmation on a real part because the matrix was interrupted before the lowest fan bands were printed. Temperature is closed by decision on 2026-12-13 - 250 C is retained and the temperature tower will not be run, see Phase 1. Bridge is still pending, and its values are carried over from earlier profiles and provisional until that phase is complete.
 
 ---
 
@@ -85,9 +85,9 @@ Fan was raised from 30 to 40 percent on 2026-12-13, from the speed/fan matrix on
 |---|---|---|
 | max_accel | 1000 | printer.cfg [printer] |
 | square_corner_velocity | 5 | printer.cfg [printer] |
-| input_shaper | DISABLED | printer.cfg [input_shaper] |
+| input_shaper | ACTIVE (mzv) | printer.cfg [input_shaper], see `docs/calibration-guide-asa.md` section 4.4 |
 
-Every PETG measurement is taken with ringing uncompensated: input shaper is disabled and max_accel sits at 1000. Any value recorded here must be re-verified after the input shaper is enabled and acceleration is raised.
+Every PETG result recorded here before 2026-12-14 was taken with ringing uncompensated, input shaper disabled and max_accel at 1000. The shaper is now active and material-independent - it compensates frame resonance, not the polymer - so it leaves those flow values unchanged. Its measurement and applied frequencies are documented once, machine-level, in `docs/calibration-guide-asa.md` section 4.4, and are not repeated here. Re-verify the values on a real part only if max_accel is raised later.
 
 ## Why the Old PETG Profile Was Unusable
 
@@ -120,7 +120,11 @@ python3 docs/gen_temp_tower.py --material petg
 
 **Reading**: stringing in the 6mm gap, band by band. Also check layer bonding (try to split the columns by hand) and surface finish on the walls. Choose the lowest band with no stringing and sound layer adhesion. Lower temperature means less ooze, so only go up if adhesion fails.
 
-**Result**: pending.
+**Result**: not run, closed by decision on 2026-12-13. The nozzle temperature stays at a constant 250 C and this phase will not be run. The operator's reasoning comes from long experience with this specific hotend: below 250 C the layer bonding degrades, and above 250 C the nozzle clogs. On this machine 250 C is therefore the only workable point, not the middle of an unmeasured range.
+
+The trade-off is stated rather than hidden: the temperature axis is not characterized. Stringing, layer bonding and surface finish are read at 250 C only, and the pressure advance, retraction, extrusion multiplier and fan values recorded in later phases are all tied to that temperature. Every phase measured so far, 2 through 5, ran at 250 C, so the fixed baseline does not invalidate those results. It does mean that none of them has a second temperature to compare against, and that the 250 C layer bonding behavior rests on the operator's long experience with this hotend rather than on a printed ladder.
+
+This is a deliberate engineering choice, not an oversight, and it is reversible. A part that shows a temperature symptom - poor layer bonding, unexpected oozing, a clog - is the trigger to reopen it. The tower is still available for that case (`python3 docs/gen_temp_tower.py --material petg`), and the geometry and reading notes above apply unchanged, read from 255 / 250 / 245 C as designed.
 
 ### Phase 2: Pressure Advance
 
@@ -242,7 +246,7 @@ Reason: motion calibration is filament-agnostic. It depends on mass, belts and f
 
 ## Run Log
 
-One row per completed print. Do not prefill - a row exists only after the test has run and been read.
+One row per completed print. Do not prefill - a row exists only after the test has run and been read. A phase closed by decision instead of by a print also gets a row, and the Result column then states plainly that no print ran.
 
 | Date | Test | Material Temperature Used | Result | Decision |
 |---|---|---|---|---|
@@ -251,3 +255,4 @@ One row per completed print. Do not prefill - a row exists only after the test h
 | 2026-12-13 | Extrusion multiplier | 250 C | S100 gaps, S103 ideal, S106 slight over-extrusion | adopted S103 |
 | 2026-12-13 | Speed and fan | 250 C | part detached after 49 layers at Z 15 mm | raised bed to 85/70 |
 | 2026-12-13 | Speed and fan, second attempt | 250 C | 40 percent fan gives clean 50 degree overhangs on the 80 mm/s tower, the hardest case. Print interrupted by the part detaching before the 20 / 10 / 0 percent bands were read | adopted 40 percent fan, pending confirmation on a real part |
+| 2026-12-13 | Temperature tower | 250 C | 250 C retained by decision, tower not run | 250 C kept, phase closed, reversible if a part shows a temperature symptom |
