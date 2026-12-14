@@ -522,7 +522,7 @@ Generator: `docs/gen_bridge_matrix_test.py`
 
 **Test model**: the Klipper ringing tower, downloaded from `https://www.klipper3d.org/prints/ringing_tower.stl` (895219 bytes). The file is not present on this host, so `--stl` must be passed to the generator.
 
-Generator: `docs/gen_ringing_tower.py`. The default `--shaper off` resets the shaper and emits the measurement preamble. `--shaper on` keeps the configured shaper active, which turns the same tower into a `max_accel` validation.
+Generator: `docs/gen_ringing_tower.py`. The default `--shaper off` resets the shaper and emits the measurement preamble. `--shaper on` reads `shaper_type`, `shaper_freq_x` and `shaper_freq_y` from the active `[input_shaper]` section of `klipper/printer.cfg` and restores them with an explicit `SET_INPUT_SHAPER` line, which turns the same tower into a `max_accel` validation. It exits without writing any G-code when that section is absent or unusable, and that is deliberate: a `SET_INPUT_SHAPER SHAPER_FREQ_X=0` from an earlier `--shaper off` print or from the console stays in RAM until Klipper restarts, so ambient state cannot be trusted to mean the configured shaper is active.
 
 #### Mechanical gate (passed 2026-12-13)
 
@@ -549,10 +549,32 @@ No defects were found. No measurements were taken - this was a visual and tactil
    ```
    TUNING_TOWER COMMAND=SET_VELOCITY_LIMIT PARAMETER=ACCEL START=1500 STEP_DELTA=500 STEP_HEIGHT=5
    ```
-   The start macro ends at `G1 Y20 Z1`, so Klipper measures the step from Z = 1. Bands therefore break at Z = 1, 6, 11 and so on through 56, and the top band runs at 7000 mm/s^2:
+   Klipper computes the value from the absolute G-code Z, with no offset unless `SKIP=` is passed. Bands therefore break at Z = 0, 5, 10 and so on, and the mapping is:
    ```
-   ACCEL = 1500 + floor((Z - 1) / 5) * 500
+   ACCEL = 1500 + floor(Z / 5) * 500
    ```
+   The `G1 Y20 Z1` park move at the end of the start macro is real but does not shift the band index, it only sets where the first extrusion begins. The bands read as follows:
+
+   | Z (mm) | ACCEL (mm/s^2) |
+   |---|---|
+   | `Z >= 0 and Z < 5` | 1500 |
+   | `Z >= 5 and Z < 10` | 2000 |
+   | `Z >= 10 and Z < 15` | 2500 |
+   | `Z >= 15 and Z < 20` | 3000 |
+   | `Z >= 20 and Z < 25` | 3500 |
+   | `Z >= 25 and Z < 30` | 4000 |
+   | `Z >= 30 and Z < 35` | 4500 |
+   | `Z >= 35 and Z < 40` | 5000 |
+   | `Z >= 40 and Z < 45` | 5500 |
+   | `Z >= 45 and Z < 50` | 6000 |
+   | `Z >= 50 and Z < 55` | 6500 |
+   | `Z >= 55 and Z < 60` | 7000 |
+   | `Z = 60.0` (top layer) | 7500 |
+
+   The top layer sits at exactly Z = 60.0 and `floor(60 / 5)` is 12, so it prints in band 12 at 7500 mm/s^2, not in the 7000 mm/s^2 band below it.
+
+   **Correction (2026-12-14).** The first version of this section subtracted 1 mm from Z before dividing by 5, took the band boundaries to be 1, 6, 11 and so on through 56, and called the top band 7000 mm/s^2. That was wrong and is superseded. The authoritative definition is Klipper's own source: `klippy/extras/tuning_tower.py` computes `start + step_delta * floor(z / step_height)` from the absolute G-code Z position and applies an offset only when `SKIP=` is given, and `docs/G-Codes.md` documents the same formula as `value = start + step_delta * floor(z_height / step_height)` with `z_height` reduced only by `SKIP`. Any printout, note or calculation that quotes that offset formula is superseded by this section. The printed tower itself was unaffected, because Klipper computes the value, not the formula in this guide. What changed is the reading: at an exact multiple of 5 mm the old formula was one band low, which is how the last layer came to be called 7000 instead of 7500.
+
 4. **Read the faces.** The vertical groove on the -X face shows X-axis ringing. The groove on the -Y face shows Y-axis ringing. Measure the distance D in mm across several oscillations near the notches, skip the first one or two, and count the periods N. The frequency is:
    ```
    f = V * N / D
@@ -602,7 +624,9 @@ The documentation advises setting `shaper_freq` equal to the measured value with
 python3 docs/gen_ringing_tower.py --material petg --shaper on --stl /path/to/ringing_tower.stl
 ```
 
-Take the minimum of two accelerations read from that print: the acceleration where ringing reappears, and the acceleration where the 0.15 mm gap in the model's wall begins to widen through smoothing. One honest caveat: the 0.15 mm gap may not survive slicing at 2 perimeters and 0.45 mm extrusion width, in which case only the ringing criterion is readable and it sets the value one band lower.
+Take the minimum of two accelerations read from that print: the acceleration where ringing reappears, and the acceleration where the 0.15 mm gap in the model's wall begins to widen through smoothing. The gap is a real slice feature, not an assumption. `thin_walls = 1` and `gap_fill_enabled = 1` in the print profile would let the gap-fill pass quietly close it, so the generator passes `--gap-fill-enabled=0` and `--thin-walls=0` and rejects its own output if a `;TYPE:Gap fill` or `;TYPE:Ironing` role appears, because either one means the measurement feature was destroyed. Both options exist in PrusaSlicer 2.9.6 as reported by `prusa-slicer --help-fff`. The role histogram confirms the result on this model: the sliced tower carries only `;TYPE:External perimeter` and `;TYPE:Perimeter` (300 of each per mode, plus 2 `;TYPE:Custom`), with no gap-fill role before or after the override, so the gap survives as open space for both `--shaper` modes.
+
+The generator now emits an explicit `SET_INPUT_SHAPER` restore in `--shaper on` mode, with the values read from `klipper/printer.cfg`, so the validation print no longer depends on the runtime shaper state left behind by an earlier `--shaper off` print. Before that fix the on-mode header claimed the configured shaper was active while a zero-frequency reset could still be sitting in RAM, which would have made the `max_accel` reading invalid without any visible sign.
 
 `square_corner_velocity` stays at 5. The documentation warns that raising it adds smoothing, which would invalidate the `max_accel` reading above. The documentation also states that the acceleration number produced by the calibration script is a theoretical ceiling, not a recommendation.
 
