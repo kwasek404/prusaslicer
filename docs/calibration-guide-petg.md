@@ -68,9 +68,9 @@ Fan was raised from 30 to 40 percent on 2026-12-13, from the speed/fan matrix on
 |---|---|---|
 | layer_height | 0.2 | mm |
 | first_layer_height | 0.2 | mm |
-| perimeters | 3 | count |
+| perimeters | 5 | count |
 | external_perimeter_speed | 40 | mm/s |
-| perimeter_speed | 50 | mm/s |
+| perimeter_speed | 40 | mm/s |
 | small_perimeter_speed | 40 | mm/s |
 | infill_speed | 50 | mm/s |
 | solid_infill_speed | 45 | mm/s |
