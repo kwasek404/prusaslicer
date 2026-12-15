@@ -37,6 +37,10 @@ MATERIALS = {
     # operator verified 250 C holds with the part fan at 100 percent and no
     # extrusion, and accepts the adhesion risk of full fan at the bottom of this
     # test. Keep the key per material, the generator reads it from here.
+    # Production fan was lowered from 40 to 20 percent on 2026-12-15 for hotend
+    # thermal margin: at 250 C with a 40 percent fan the heater ran a mean duty of
+    # about 0.92 and tripped verify_heater on 2026-12-14. The earlier 2026-12-12
+    # trip was a folded silicone sock, not the fan.
     "petg": {
         "label": "PETG",
         "nozzle_temp": 250,
@@ -45,7 +49,7 @@ MATERIALS = {
         "pressure_advance": 0.44,
         "em_pct": 103,
         "em_values": [0.94, 0.97, 1.00, 1.03, 1.06],
-        "fan_pct": 40,
+        "fan_pct": 20,
         "fan_bands": [
             (0.0, 100),
             (5.0, 80),

@@ -6,7 +6,7 @@ PETG revival tracker for this printer. Based on [Ellis' Print Tuning Guide](http
 
 **Filament**: Fiberlogy PETG - nozzle 250C, bed 70C (first layer 85C), enclosure closed.
 
-**Status**: Phases 2 (pressure advance), 3 (retraction) and 4 (extrusion multiplier) are complete. Pressure advance is 0.44, adopted from the 2026-12-12 tower and still awaiting validation on a real part. Retraction is 4.2 mm at 40/40 mm/s, measured 2026-12-13 from the retraction matrix. Extrusion multiplier is 1.03, measured 2026-12-13 from the EM test. Phase 5 (speed and fan) is partly read: fan is 40 percent, taken from the 80 mm/s tower on 2026-12-13, and still awaits confirmation on a real part because the matrix was interrupted before the lowest fan bands were printed. Temperature is closed by decision on 2026-12-13 - 250 C is retained and the temperature tower will not be run, see Phase 1. Bridge is still pending, and its values are carried over from earlier profiles and provisional until that phase is complete.
+**Status**: Phases 2 (pressure advance), 3 (retraction) and 4 (extrusion multiplier) are complete. Pressure advance is 0.44, adopted from the 2026-12-12 tower and still awaiting validation on a real part. Retraction is 4.2 mm at 40/40 mm/s, measured 2026-12-13 from the retraction matrix. Extrusion multiplier is 1.03, measured 2026-12-13 from the EM test. Phase 5 (speed and fan) is partly read: fan is 20 percent, lowered from 40 on 2026-12-15 for hotend thermal margin after the 2026-12-14 verify_heater shutdown, and still awaits confirmation on a real part because the matrix was interrupted before the lowest fan bands were printed. Temperature is closed by decision on 2026-12-13 - 250 C is retained and the temperature tower will not be run, see Phase 1. Bridge is still pending, and its values are carried over from earlier profiles and provisional until that phase is complete.
 
 ---
 
@@ -41,14 +41,14 @@ Every value marked PROVISIONAL in the configuration tables is a starting point, 
 | first_layer_temperature | 250 | C, same as rest |
 | bed_temperature | 70 | C |
 | first_layer_bed_temperature | 85 | C |
-| min_fan_speed | 40 | percent - this is the value that reaches the G-code, measured 2026-12-13 from the speed/fan matrix on the 80 mm/s tower |
-| max_fan_speed | 40 | percent, matches min |
+| min_fan_speed | 20 | percent - this is the value that reaches the G-code, lowered from 40 on 2026-12-15 to give the hotend thermal margin |
+| max_fan_speed | 20 | percent, matches min |
 | enable_dynamic_fan_speeds | 0 | disabled |
-| bridge_fan_speed | 40 | percent, carried with the rest, the bridge phase is still pending |
-| overhang_fan_speed_0 | 40 | percent, inactive while dynamic fan is off |
-| overhang_fan_speed_1 | 40 | percent, inactive while dynamic fan is off |
-| overhang_fan_speed_2 | 40 | percent, inactive while dynamic fan is off |
-| overhang_fan_speed_3 | 40 | percent, inactive while dynamic fan is off |
+| bridge_fan_speed | 40 | absolute percent, independent of max_fan_speed. Acts as a floor that only raises the fan during bridges, so bridges run at 40 while walls run at 20, the bridge phase is still pending |
+| overhang_fan_speed_0 | 40 | absolute percent, inactive while dynamic fan is off |
+| overhang_fan_speed_1 | 40 | absolute percent, inactive while dynamic fan is off |
+| overhang_fan_speed_2 | 40 | absolute percent, inactive while dynamic fan is off |
+| overhang_fan_speed_3 | 40 | absolute percent, inactive while dynamic fan is off |
 | filament_max_volumetric_speed | 8 | mm3/s |
 | cooling | 0 | PrusaSlicer auto-cooling off, fan comes from min_fan_speed |
 | disable_fan_first_layers | 1 | no fan on layer 1 |
@@ -58,7 +58,7 @@ Every value marked PROVISIONAL in the configuration tables is a starting point, 
 
 Bed targets were raised on 2026-12-13, from 70/60 to 85 first layer and 70 steady, after a print detached at Z 15 mm. The 15 C step between the first layer and the rest is kept on purpose, a larger drop at layer 2 would contract the part harder.
 
-Fan was raised from 30 to 40 percent on 2026-12-13, from the speed/fan matrix on the 80 mm/s tower. The matrix was interrupted by the part detaching before the lowest fan bands were printed, so the value covers what was reached and still awaits confirmation on a real part at production settings.
+Fan was raised from 30 to 40 percent on 2026-12-13, from the speed/fan matrix on the 80 mm/s tower. The matrix was interrupted by the part detaching before the lowest fan bands were printed, so the value covers what was reached and still awaits confirmation on a real part at production settings. It was lowered to 20 percent on 2026-12-15 for hotend thermal margin: in the 2026-12-14 production print the heater ran a mean duty of about 0.92 at 250 C with a 40 percent fan, with the 95th percentile at 1.000, and verify_heater shut the printer down at 242.3 C. The earlier 2026-12-12 shutdown came from a folded silicone sock, not from the fan. A fragment of the 20 percent band printed before the part detached, and the operator read it as acceptable quality, but the band was not completed and the 10 and 0 percent bands were never reached, so the value still awaits validation on a real part.
 
 ### Print Profile
 
@@ -93,7 +93,7 @@ Every PETG result recorded here before 2026-12-14 was taken with ringing uncompe
 
 The previous profile emitted a single `M106 S204` (80 percent fan) and held it for the entire print. On this part-cooling duct 80 percent is a layer-adhesion killer - the custom radial fan already blows too hard at 100 percent and breaks PLA layer adhesion. ASA runs 15 percent, which PrusaSlicer emits as `M106 S38.25`, and only holds layer adhesion at that level.
 
-`max_fan_speed = 0` in that profile was inert. With `cooling = 0`, PrusaSlicer emits a constant fan from `min_fan_speed`, so the cap never reached the G-code and the 80 percent floor governed every layer.
+`max_fan_speed = 0` in that profile was inert. With `cooling = 0`, PrusaSlicer emits a constant fan from `min_fan_speed` on ordinary moves, so the cap never reached the G-code and the 80 percent floor governed every layer. Bridges are the one exception: `bridge_fan_speed` is read and applied independently of `cooling`, as a raise-only floor (`src/libslic3r/GCode/CoolingBuffer.cpp`, PrusaSlicer 2.9.6, verified in source), which is why that key still matters in the current profile.
 
 Three more values in the old profile were never validated on the current hotend and duct: 260C nozzle, pressure advance 0.72, and 3.8mm retraction at 100 mm/s. They are treated as unknown, not as a baseline.
 
@@ -209,13 +209,13 @@ python3 docs/gen_speed_fan_test.py --material petg
 
 **Reading**: the fan starts at 100 percent and drops one band every 5 mm, so the bottom bands test adhesion under maximum cooling while the top bands carry the aggressive overhang faces with the least cooling. PETG delaminates when over-cooled, so watch the 100 and 80 percent bands for lifting or layer separation, and check layer bonding at each band by bending the part. Full fan at the bottom is an accepted adhesion risk, and if the part detaches there, record the height but do not read it as a verdict on the fan. These towers grow outward and make a poor adhesion test, see Known Limitations. Find the winning speed and height first, then read the fan band at that height - the band boundary gives the fan percentage to carry into the profile.
 
-**Heater duty**: no shutdown is expected. The 2026-12-12 `verify_heater` trip that motivated the ascending design came from a folded silicone sock, not from heater capacity, and the hotend held 250 C at 100 percent fan with no extrusion once the sock was reseated. High volumetric flow combined with high fan can still saturate the heater, so watch the duty in the first minutes rather than assuming a trip. If it does trip, record the height, that is a real ceiling.
+**Heater duty**: no shutdown is expected. The 2026-12-12 `verify_heater` trip that motivated the ascending design came from a folded silicone sock, not from heater capacity, and the hotend held 250 C at 100 percent fan with no extrusion once the sock was reseated. High volumetric flow combined with high fan can still saturate the heater, so watch the duty in the first minutes rather than assuming a trip. If it does trip, record the height, that is a real ceiling. A second shutdown on 2026-12-14 carried the same signature at 250 C with a 40 percent fan and a correctly seated sock, so the sock does not explain that one and the no-shutdown expectation above no longer holds at 40 percent.
 
 **Result**: measured 2026-12-13. The matrix is four towers at 20 / 40 / 60 / 80 mm/s, each with four overhang faces at 0 / 20 / 35 / 50 degrees from vertical and a pair of bridge pillars behind it, and the fan drops one band every 5 mm: 100 / 80 / 60 / 40 / 20 / 10 / 0 percent.
 
-The operator read the 40 percent band as perfect overhang quality on tower 4, the 80 mm/s tower, which is the hardest case in the matrix: the 50 degree face comes out clean at the fastest speed under moderate cooling. The 100, 80 and 60 percent bands were printed before it but are not part of the reported reading, so they are not recorded here. The print was interrupted by the part detaching from the bed, so the reading covers the bands reached, up to and including the 40 percent band, and the 20 / 10 / 0 percent bands at the top were never printed.
+The operator read the 40 percent band as perfect overhang quality on tower 4, the 80 mm/s tower, which is the hardest case in the matrix: the 50 degree face comes out clean at the fastest speed under moderate cooling. The 100, 80 and 60 percent bands were printed before it but are not part of the reported reading, so they are not recorded here. The print was interrupted by the part detaching from the bed, so the reading covers the bands reached, up to and including a fragment of the 20 percent band, and the 10 and 0 percent bands at the top were never printed.
 
-**Adopted: 40 percent fan**, applied to `min_fan_speed`, `max_fan_speed`, `bridge_fan_speed` and the four `overhang_fan_speed` keys in the filament profile, and to `fan_pct` in `docs/calib_profiles.py`.
+**Adopted: 40 percent fan**, applied to `min_fan_speed`, `max_fan_speed`, `bridge_fan_speed` and the four `overhang_fan_speed` keys in the filament profile, and to `fan_pct` in `docs/calib_profiles.py`. Superseded on 2026-12-15: min_fan_speed, max_fan_speed and fan_pct were lowered to 20 percent for hotend thermal margin, and bridge_fan_speed plus the four overhang_fan_speed keys were deliberately left at 40.
 
 **Caveat**: the value was read on this test part only. It carries a 20x20 mm base with overhangs growing outward to 35 mm of height, so it is not a production part and the value must be confirmed on a real part at production settings before it is treated as settled. The detachment during the run is not evidence about the fan setting, see Known Limitations.
 
@@ -254,5 +254,6 @@ One row per completed print. Do not prefill - a row exists only after the test h
 | 2026-12-13 | Retraction matrix | 250 C | clean gap from 37-44 mm depending on speed, 3.96-4.52 mm | adopted 4.2 mm at 40/40 |
 | 2026-12-13 | Extrusion multiplier | 250 C | S100 gaps, S103 ideal, S106 slight over-extrusion | adopted S103 |
 | 2026-12-13 | Speed and fan | 250 C | part detached after 49 layers at Z 15 mm | raised bed to 85/70 |
-| 2026-12-13 | Speed and fan, second attempt | 250 C | 40 percent fan gives clean 50 degree overhangs on the 80 mm/s tower, the hardest case. Print interrupted by the part detaching before the 20 / 10 / 0 percent bands were read | adopted 40 percent fan, pending confirmation on a real part |
+| 2026-12-13 | Speed and fan, second attempt | 250 C | 40 percent fan gives clean 50 degree overhangs on the 80 mm/s tower, the hardest case. Print interrupted by the part detaching after the 20 percent band began, before the 10 and 0 percent bands were reached | adopted 40 percent fan, pending confirmation on a real part |
 | 2026-12-13 | Temperature tower | 250 C | 250 C retained by decision, tower not run | 250 C kept, phase closed, reversible if a part shows a temperature symptom |
+| 2026-12-14 | Production print, connector, PETG | 250 C | `verify_heater` shutdown at 242.3 C after 2 h 52 min at Z 6.4 mm, mean heater duty 0.92 with p95 at 1.000 at 40 percent fan | fan lowered to 20 percent for hotend thermal margin, no print ran to validate the new value |

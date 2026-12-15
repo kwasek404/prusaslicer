@@ -544,7 +544,7 @@ No defects were found. No measurements were taken - this was a visual and tactil
    SET_PRESSURE_ADVANCE ADVANCE=0
    ```
    The generator preamble also resets the input shaper, so the tower sees the bare frame.
-2. **Print the tower.** PETG at 250 C, bed 85 C first layer and 70 C steady, 40 percent fan, 300 layers of 0.2 mm for 60 mm total height, 2 perimeters, external perimeter at 80 mm/s. No `M201`, `M203`, `M204` or `M205` is emitted, so nothing clamps the ramp.
+2. **Print the tower.** PETG at 250 C, bed 85 C first layer and 70 C steady, 40 percent fan, 300 layers of 0.2 mm for 60 mm total height, 2 perimeters, external perimeter at 80 mm/s. No `M201`, `M203`, `M204` or `M205` is emitted, so nothing clamps the ramp. The tower was printed on 2026-12-14 at 40 percent fan, before the PETG production fan was lowered to 20 percent on 2026-12-15, so docs/gen_ringing_tower.py now emits 20 percent for the same material.
 3. **Start the acceleration ramp** inside the generated G-code:
    ```
    TUNING_TOWER COMMAND=SET_VELOCITY_LIMIT PARAMETER=ACCEL START=1500 STEP_DELTA=500 STEP_HEIGHT=5
